@@ -36,47 +36,88 @@ P2-02/P2-03/P2-04 completed in session 4 (= conversation session 3):
   MetaAdapter + 9 tests; variant retry handles typed + string rejections.
 - Full suite: 183 files / 2,018 tests, typecheck + lint clean.
 
-## Session 5 instructions — PHASE 2 continues: P2-06/P2-07 feature removal
+## Session 5 instructions — PHASE 2 close: P2-06…P2-12 — DONE (session 5)
 
-Goal: delete the features no transport can support (MESSAGING_ARCHITECTURE.md
-§13 REMOVE rows) and re-point config/health to the new connection state.
-These routes/UI exist ONLY for Meta constructs:
+Transport-dead feature removal is complete. What changed:
+- Templates are LOCAL content: POST /api/whatsapp/templates creates
+  APPROVED rows; templates/[id] PATCH/DELETE are local-only; submit
+  and sync routes deleted. The broadcast wizard + inbox picker still
+  filter status='APPROVED' — unchanged and immediately usable.
+- /api/whatsapp/config GET reads whatsapp_connection_state (empty →
+  'disconnected' until the worker exists) + returns mirrorInboundMedia;
+  POST saves ONLY mirror_inbound_media (upserts the whatsapp_config
+  row); DELETE unchanged (drops the row). /api/whatsapp/health reads
+  connection state. verify-registration + waba-pairing + phone-health
+  + template-webhook + template-components + template-status-normalize
+  + template-category-edit + template-header-handle + verify-token are
+  DELETED (with tests); meta-api.ts lost its 10 registration/lifecycle
+  exports (keeps send/media/interactive/reaction/typing + media proxy
+  + TemplatePassthrough sendTemplateMessage).
+- P2-08: automations/meta-send.ts, flows/meta-send.ts (text/media/
+  interactive), broadcast-core deliverBroadcast, api/whatsapp/broadcast
+  all send through getMessagingAdapter(db). engine-send's variant
+  retry honors typed MessagingError recipient_not_found + the legacy
+  string match. The automations wire-shape test (exact Meta payload)
+  passes UNCHANGED through the real MetaAdapter — proof the seam
+  preserved the transport contract on every send path.
+- Settings UI: whatsapp-config.tsx is the interim connection-state
+  panel (status card + QR pairing explainer + mirror toggle) — replaced
+  by the real QR screen in Phase 3 (P3-10). Template manager: no sync
+  button, every row editable, single delete semantics.
 
-1. **Delete** `src/app/api/whatsapp/templates/{submit,sync}/route.ts` and
-   `templates/[id]/route.ts` Meta lifecycle parts (keep local CRUD if it
-   backs the template picker) + `template-webhook.ts` + its route-hook in
-   processWebhook (`isTemplateWebhookField` branch) + their tests.
-2. **Delete** `waba-pairing.ts`, `phone-health.ts` + tests; simplify
-   `/api/whatsapp/health` to read `whatsapp_connection_state` (migration
-   070) — return state 'disconnected' while no worker exists (table is
-   empty until Phase 3). Remove `getPhoneNumberHealth` usage.
-3. **Delete** `/api/whatsapp/config/verify-registration` + registration
-   UI bits (waba-pairing components) from whatsapp-config.tsx; config
-   route keeps only fields that survive any transport
-   (mirror_inbound_media toggle).
-4. `meta-api.ts` stays (MetaAdapter + webhook media proxy still need it
-   until Phase 3 exit) — but delete its template/registration/health
-   exports once steps 1–2 remove their call sites (keep test files in
-   sync).
-5. i18n purge (en/es/pt/ko) of removed strings; update TASKS P2-09/P2-10
-   as you go; gates green; commit `feat(phase-2): remove transport-dead
-   Meta features`; update PROJECT_STATE + this file; push.
+## Session 6 instructions — PHASE 3: Baileys engine + Meta deletion
 
-Then P2-08: rewire `automations/meta-send.ts` + `engine-send.ts` +
-`broadcast-core.ts` attempt closures through `getMessagingAdapter(db)`
-(the pattern is proven in send-message.ts — same shape), keeping their
-existing tests passing by noting their fakes now flow through the real
-MetaAdapter (config comes from THEIR db fakes — check each test harness
-serves whatsapp_config, add it where missing).
+Goal: prove a Baileys-powered worker behind the same MessagingAdapter,
+swap the send path to it, then delete the Meta transport. Work through
+TASKS P3-01…P3-14 in order. Key pointers:
+
+1. **P3-01 pin**: `npm i @whiskeysockets/baileys@7.2.1 qrcode` —
+   re-verify the exact pin against the npm registry at install time;
+   read the release notes for breaking changes vs 7.x docs.
+2. **P3-02 worker skeleton**: `worker/` directory as a SECOND
+   ENTRYPOINT of this same package (D-018): `npm run worker` via Node
+   ≥22 strip-types (pattern: scripts/ encryption rotation script).
+   Internal HTTP server (/status /pair /logout /reset /send /reaction)
+   authenticated with WORKER_API_SECRET, bound to the compose network.
+   No `src/app/**` file may import from worker/ or baileys — add the
+   lint guard when the worker lands.
+3. **P3-04 AuthState**: implement Baileys' AuthState over
+   whatsapp_session_keys (migration 070) with the existing AES-256-GCM
+   keyring (src/lib/whatsapp/encryption.ts unchanged).
+4. **P3-05/P3-06/P3-07 events/media/sends**: worker maps Baileys
+   events to the normalized MessagingInboundEvent shapes and calls
+   the extracted pipeline in src/lib/messaging/inbound/** directly
+   (it owns contact/conversation/message persistence + engine
+   dispatch). Media both ways via storage refs (D-020).
+5. **P3-10 QR UI**: replace the interim whatsapp-config.tsx status
+   card with the scan screen (qr_pending state already flows through
+   /api/whatsapp/config + the health chip).
+6. **P3-11 swap + delete**: flip MESSAGING_PROVIDER default to
+   'worker'; delete MetaAdapter, meta-api.ts, webhook route,
+   webhook-signature, webhook-body, registration-from-inbound,
+   mirror-inbound-media (Meta CDN path), media [mediaId] proxy (old
+   rows), meta-error-explain, meta-version, loadAccountMetaCredentials
+   + the AI typing indicator (no adapter equivalent by design), the
+   messages.test.ts meta-adapter suite, META_APP_SECRET from
+   .env.example. THEN migration 072: drop whatsapp_config (re-issue
+   redeem_invitation WITHOUT its line — see 071's note) + drop
+   message_templates Meta columns (meta_template_id, quality_score,
+   rejection_reason, submission_error, last_submitted_at,
+   header_handle).
+7. **P3-13 grep gate**: `grep -rn "graph.facebook.com\|META_\|waba\|verify_token\|webhook" src/`
+   must come back clean (allow-list the Baileys disclosure strings).
+8. Gates green → commit `feat(phase-3)` + push → update PROJECT_STATE,
+   TASKS, TEST_RESULTS, this file.
 
 Watch out:
-- `/api/whatsapp/media/[mediaId]` (Meta CDN proxy) still serves OLD
-  inbound media rows — keep it until Phase 3 replaces the backend.
-- The broadcast wizard's template picker reads message_templates —
-  local rows keep working; only Meta sync/submit/status die.
-- Do NOT delete the webhook route or whatsapp_config reads in
-  MetaAdapter (D-017 — Meta still owns the live transport until
-  Phase 3 proves Baileys).
+- The MCP server + public API v1 send through the adapter already
+  (broadcast-core + engine paths rewired in P2-08) — verify their
+  tests with a fake worker adapter (MESSAGING_PROVIDER=worker against
+  the vitest worker-client fake), do NOT re-mock meta-api for them.
+- settings-overview.tsx + whatsapp-health-chip.tsx already render the
+  six-state model; only whatsapp-config.tsx needs the QR rework.
+- npm 11 blocks 3 install scripts (D-013) — baileys may need
+  `npm approve-builds` if it ships one; check its install output.
 
 ## Session N general rules
 

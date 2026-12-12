@@ -6,17 +6,25 @@
 
 ## Current phase
 
-**PHASE 2 — IN PROGRESS, 5 of 12 tasks done** (sessions 2–3, 2026-12-12).
-Done: P2-01 (adapter seam), P2-02/P2-03 (inbound pipeline extracted;
-webhook route is now a thin Meta translation layer), P2-04 (send core
-rewired through MessagingAdapter with interim MetaAdapter), P2-05
-(migrations 070/071). Next: **P2-06/P2-07 — transport-dead feature
-removal** per HANDOFF.md "Session 5 instructions".
+**PHASE 2 — COMPLETE (12 of 12 tasks), 2026-12-12.** Sessions 2–3
+built the adapter seam (P2-01…P2-05); session 5 finished the phase:
+P2-06 (transport-dead feature removal — template lifecycle, WABA
+pairing, registration, phone health; templates are now LOCAL content
+created APPROVED via POST /api/whatsapp/templates), P2-07 (config +
+health read whatsapp_connection_state, mirror_inbound_media is the
+only setting saved), P2-08 (ALL engine send paths — automations,
+flows, broadcasts, public-API broadcast core — flow through
+getMessagingAdapter), P2-09/P2-10 (env + i18n + docs purge).
+All gates green. **Next: PHASE 3 — Baileys engine + Meta deletion**
+per TASKS.md P3-01…P3-14 and HANDOFF.md "Session 6 instructions".
 
-Milestone: the two provider seams are now LIVE — both outbound
-(send core → adapter) and inbound (webhook → pipeline) flow through
-src/lib/messaging, with Meta still working behind them. Phase 3's
-Baileys worker plugs into exactly these seams.
+Milestone: every WhatsApp send in the product (composer, automations,
+flows, broadcasts, public API, MCP) now goes through the
+MessagingAdapter seam; the Meta transport is chosen by
+MESSAGING_PROVIDER (default 'meta') and is the only remaining Meta
+consumer besides the webhook inbound route, the media CDN proxy and
+the AI typing indicator. Phase 3 replaces those with the Baileys
+worker and deletes them at exit.
 
 ## Repository facts
 
@@ -56,10 +64,12 @@ Baileys worker plugs into exactly these seams.
 
 ## Current status
 
-- Application: **untouched upstream code** — first code change happens in Phase 2
-- Working tree: only new docs/memory files (committed)
+- Application: Phase 2 complete — messaging seam live end-to-end,
+  transport-dead Meta features removed, templates are local content.
+- Working tree: clean after the Phase 2 close-out commit
 - Branch: `main`
-- All Phase 0 exit criteria met
+- All Phase 2 exit criteria met (lint 0 errors, typecheck clean,
+  1892/1892 tests, production build green)
 
 ## Blockers
 
@@ -70,6 +80,7 @@ Baileys worker plugs into exactly these seams.
 
 ## Next action
 
-Start **PHASE 2** per TASKS.md P2-01…P2-12 and HANDOFF.md "Session 3 instructions".
-First task: P2-01 — create `src/lib/messaging/{types,adapter,worker-client}.ts`
-(+ NoopAdapter) with unit tests, per MESSAGING_ARCHITECTURE.md §4–§5.
+Start **PHASE 3** per TASKS.md P3-01…P3-14 and HANDOFF.md "Session 6
+instructions". First task: P3-01 — pin `@whiskeysockets/baileys`
+(candidate 7.2.1, verified on npm) + add `qrcode`; then the worker
+skeleton (P3-02) as a second entrypoint of this same package.

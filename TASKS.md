@@ -42,13 +42,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 - [x] P2-03 Webhook route shrinks to Meta-translate + pipeline call (processWebhook → applyStatusUpdate/processMessage; deleted at Phase 3 exit)
 - [x] P2-04 Send core (send-message.ts) rewired through MessagingAdapter; templates resolved to text/media pre-adapter; TemplatePassthrough preserves Meta semantics; MESSAGING_PROVIDER factory ('meta' default, interim MetaAdapter + 9 tests)
 - [x] P2-05 Migration 070: whatsapp_connection_state + whatsapp_session_keys + RLS; migration 071: redeem_invitation guard extended (caught by the repo's own migration-integrity test)
-- [ ] P2-06 Remove transport-dead features: templates submit/sync/[id] routes + template-manager Meta wiring + waba-pairing + phone registration/health + config verify-registration
-- [ ] P2-07 Reconfigure /api/whatsapp/config + health routes to connection state; settings/whatsapp-config.tsx marked for Phase 3 UI replacement (shows disconnected state)
-- [ ] P2-08 automations/meta-send.ts + engine-send.ts + broadcast-core.ts through the adapter; throttling kept
-- [ ] P2-09 .env.example: remove META_APP_ID, META_API_VERSION, WHATSAPP_TEMPLATES_DRY_RUN (META_APP_SECRET retained until Phase 3 exit)
-- [ ] P2-10 i18n purge of removed strings (en/es/pt/ko); docs cleanup (multi-waba.md removed)
-- [ ] P2-11 Gate: lint/typecheck/vitest/build all green; behavior identical for existing features
-- [ ] P2-12 Commit Phase 2; update PROJECT_STATE.md + HANDOFF.md
+- [x] P2-06 Remove transport-dead features: templates submit/sync/[id] routes + template-manager Meta wiring + waba-pairing + phone registration/health + config verify-registration (submit/sync → deleted; templates/[id] + new POST /templates → LOCAL CRUD, status APPROVED; template-webhook + branch removed from webhook route; waba-pairing/phone-health/verify-token/template-components/template-status-normalize/template-category-edit/template-header-handle + tests deleted; meta-api stripped of 10 registration/lifecycle exports + 4 test files)
+- [x] P2-07 Reconfigure /api/whatsapp/config + health routes to connection state; settings/whatsapp-config.tsx marked for Phase 3 UI replacement (shows disconnected state) (config GET reads whatsapp_connection_state + mirror setting; POST saves only mirror_inbound_media; health route + chip read connection state; settings overview tile rewired)
+- [x] P2-08 automations/meta-send.ts + engine-send.ts + broadcast-core.ts through the adapter; throttling kept (also flows/meta-send.ts text/media/interactive + api/whatsapp/broadcast route; engine senders now flow through getMessagingAdapter — automations wire-shape tests pass unchanged through the real MetaAdapter; typed recipient_not_found + string retry both honored)
+- [x] P2-09 .env.example: remove META_APP_ID, META_API_VERSION, WHATSAPP_TEMPLATES_DRY_RUN (META_APP_SECRET retained until Phase 3 exit)
+- [x] P2-10 i18n purge of removed strings (en/es/pt/ko: Settings.whatsapp rebuilt, Dashboard.overview.health rebuilt, Settings.templates/Api purged); docs cleanup (multi-waba.md + whatsapp-connection-troubleshooting.md removed; README links updated)
+- [x] P2-11 Gate: lint/typecheck/vitest/build all green; behavior identical for existing features (lint 0 errors/46 warnings; tsc clean; 170 files 1892/1892; next build exit 0)
+- [x] P2-12 Commit Phase 2; update PROJECT_STATE.md + HANDOFF.md
 
 ## PHASE 3 — Baileys engine + Meta deletion (D-017: deletion is the exit gate)
 

@@ -8,6 +8,7 @@ import {
   type WaSendTarget,
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
+import { MessagingError } from '@/lib/messaging/adapter';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('LibErrors');
@@ -59,6 +60,10 @@ export async function resolveEngineRecipient(
 
 /**
  * Try each phone variant until one lands; saves the variant that worked.
+ *
+ * Recipient rejections arrive in two shapes: typed adapter errors
+ * (MessagingError code 'recipient_not_found') and the legacy
+ * string-matched Meta form — either way the next variant may land.
  */
 export async function sendWithPhoneVariants(
   db: SupabaseClient,
@@ -79,8 +84,16 @@ export async function sendWithPhoneVariants(
       lastError = null;
       break;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!isRecipientNotAllowedError(msg)) throw err;
+      if (
+        !(
+          err instanceof MessagingError && err.code === 'recipient_not_found'
+        ) &&
+        !isRecipientNotAllowedError(
+          err instanceof Error ? err.message : String(err)
+        )
+      ) {
+        throw err;
+      }
       lastError = err;
     }
   }

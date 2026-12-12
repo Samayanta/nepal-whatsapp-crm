@@ -56,7 +56,7 @@ the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_sou
   notes.
 - **Contacts + tags + custom fields**, CSV import, deduplication.
 - **Sales pipelines** (Kanban) with deals linked to conversations.
-- **Broadcasts** with Meta-approved templates, delivery + read
+- **Broadcasts** with saved message templates, delivery + read
   tracking, per-recipient variable substitution.
 - **No-code automations** — triggers on inbound messages, new
   contacts, keywords, or schedule; conditional branches, waits,
@@ -187,11 +187,6 @@ Key pages:
 - [Deploy on Hostinger](https://wacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)
 - [Architecture](https://wacrm.tech/docs/architecture?utm_source=github&utm_medium=readme)
 - [Troubleshooting](https://wacrm.tech/docs/troubleshooting?utm_source=github&utm_medium=readme)
-- [WhatsApp connection troubleshooting](./docs/whatsapp-connection-troubleshooting.md)
-  — what each "Save Configuration" error means, and the Meta code /
-  trace id to quote to Meta support
-- [Several WABAs on one deployment](./docs/multi-waba.md) — one Meta
-  App or several; how `META_APP_SECRET` takes a comma-separated list
 - [Rotating the encryption key](./docs/encryption-key-rotation.md) —
   add a newer key with `ENCRYPTION_KEYS`, re-encrypt stored secrets
   with `npm run secrets:reencrypt`, then retire the old key

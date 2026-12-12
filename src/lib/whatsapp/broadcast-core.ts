@@ -18,14 +18,19 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
-import { decrypt } from '@/lib/whatsapp/encryption';
+import { getMessagingAdapter } from '@/lib/messaging';
+import type { SendKind } from '@/lib/messaging/types';
+import { MessagingError } from '@/lib/messaging/adapter';
 import {
   parseInternationalPhone,
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
-import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import {
+  resolveTemplateRow,
+  templateContentText,
+  templateHeaderMediaUrl,
+} from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 
@@ -66,8 +71,6 @@ export interface BroadcastPlan {
   accountId: string;
   templateName: string;
   templateLanguage: string;
-  phoneNumberId: string;
-  accessToken: string;
   templateRow: MessageTemplate | null;
   planned: PlannedRecipient[];
   /** Phones rejected up front (invalid E.164) — counted as failed. */
@@ -112,11 +115,12 @@ export async function createBroadcast(
     );
   }
 
-  // Config (fail fast + provides the audit trail owner already resolved
-  // by the caller). Meta send needs phone_number_id + decrypted token.
+  // Config presence (fail fast — the messaging adapter re-reads the row
+  // at send time; this check gives the caller a synchronous, actionable
+  // error instead of a not_paired failure per recipient).
   const { data: config, error: configError } = await db
     .from('whatsapp_config')
-    .select('*')
+    .select('account_id')
     .eq('account_id', accountId)
     .single();
   if (configError || !config) {
@@ -126,7 +130,6 @@ export async function createBroadcast(
       400
     );
   }
-  const accessToken = decrypt(config.access_token);
 
   // Template row (once) for header/button components; guard a
   // malformed local row rather than N identical opaque failures.
@@ -234,7 +237,11 @@ export async function createBroadcast(
   const planned: PlannedRecipient[] = createdRows.map(
     (row: { recipient_id: string; contact_id: string }) => {
       const r = byContact.get(row.contact_id)!;
-      return { recipientRowId: row.recipient_id, phone: r.phone, params: r.params };
+      return {
+        recipientRowId: row.recipient_id,
+        phone: r.phone,
+        params: r.params,
+      };
     }
   );
 
@@ -243,8 +250,6 @@ export async function createBroadcast(
     accountId,
     templateName,
     templateLanguage: resolvedTemplate.language,
-    phoneNumberId: config.phone_number_id,
-    accessToken,
     templateRow,
     planned,
     rejected,
@@ -269,31 +274,64 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  // Resolve the template once to the concrete content every provider
+  // can send; the adapter additionally receives the template
+  // passthrough (TemplatePassthrough) so providers with an
+  // approval-bound template concept (the interim Meta transport)
+  // send the registered template, preserving its semantics.
+  const resolvedMedia = templateHeaderMediaUrl(plan.templateRow);
+  const adapterKind: SendKind =
+    resolvedMedia &&
+    (plan.templateRow?.header_type === 'image' ||
+      plan.templateRow?.header_type === 'video')
+      ? (plan.templateRow!.header_type as SendKind)
+      : 'text';
+
+  const adapter = getMessagingAdapter(db);
+
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
 
+    const resolvedBody = templateContentText(
+      plan.templateRow,
+      recipient.params
+    );
+
     for (const variant of variants) {
       try {
-        const result = await sendTemplateMessage({
-          phoneNumberId: plan.phoneNumberId,
-          accessToken: plan.accessToken,
-          to: variant,
+        const result = await adapter.send({
           accountId: plan.accountId,
-          templateName: plan.templateName,
-          language: plan.templateLanguage,
-          template: plan.templateRow ?? undefined,
-          params: recipient.params,
+          to: variant,
+          kind: adapterKind,
+          text: resolvedBody,
+          mediaUrl: resolvedMedia,
+          template: {
+            name: plan.templateName,
+            language: plan.templateLanguage,
+            params: recipient.params,
+            row: plan.templateRow,
+          },
         });
-        sentMessageId = result.messageId;
+        sentMessageId = result.providerMessageId;
         lastError = null;
         break;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
+        const message =
+          error instanceof Error ? error.message : 'Unknown error';
         lastError = message;
-        // Only a "recipient not allowed" error is worth another variant.
-        if (!isRecipientNotAllowedError(message)) break;
+        // Only a recipient-level rejection is worth another variant
+        // (typed adapter code or the legacy string-matched form).
+        if (
+          !(
+            error instanceof MessagingError &&
+            error.code === 'recipient_not_found'
+          ) &&
+          !isRecipientNotAllowedError(message)
+        ) {
+          break;
+        }
       }
     }
 

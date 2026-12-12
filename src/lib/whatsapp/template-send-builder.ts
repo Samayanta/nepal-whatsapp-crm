@@ -1,12 +1,7 @@
 /**
- * Build the Meta `components` array used by POST /{phone_number_id}/messages
- * when sending an APPROVED template.
- *
- * Distinct from `template-components.ts` — that module builds the
- * `components` for TEMPLATE CREATION (where you describe headers,
- * footers, buttons, examples). This module builds the per-send
- * `components` (where you fill in variable values and supply the
- * actual media link or button URL suffix for THIS specific delivery).
+ * Build the send-time payload for delivering a saved template: header
+ * media URL, text variables, URL-button suffixes and COPY_CODE values
+ * resolved against the local `message_templates` row.
  *
  * Auto-fills as much as possible from the template row so callers
  * only need to supply values for the variable-bearing fields:
@@ -84,7 +79,7 @@ type MetaSendParameter =
 
 function buildHeaderComponent(
   template: MessageTemplate,
-  params: SendTimeParams,
+  params: SendTimeParams
 ): MetaSendComponent | null {
   const headerType = template.header_type;
   if (!headerType) return null;
@@ -97,9 +92,7 @@ function buildHeaderComponent(
     if (!key) return null;
     const value = params.headerText;
     if (!value || !value.trim()) {
-      throw new Error(
-        t('headerTextValueRequired', { var: `{{${key}}}` }),
-      );
+      throw new Error(t('headerTextValueRequired', { var: `{{${key}}}` }));
     }
     return {
       type: 'header',
@@ -119,9 +112,7 @@ function buildHeaderComponent(
   const link = params.headerMediaUrl ?? template.header_media_url;
   const id = params.headerMediaId;
   if (!link && !id) {
-    throw new Error(
-      t('mediaHeaderSendSource', { type: headerType }),
-    );
+    throw new Error(t('mediaHeaderSendSource', { type: headerType }));
   }
   const mediaPayload: { link?: string; id?: string } = id ? { id } : { link };
   return {
@@ -138,7 +129,7 @@ function buildHeaderComponent(
 
 function buildBodyComponent(
   template: MessageTemplate,
-  params: SendTimeParams,
+  params: SendTimeParams
 ): MetaSendComponent | null {
   const keys = extractTemplateVariables(template.body_text);
   const varCount = keys.length;
@@ -146,7 +137,7 @@ function buildBodyComponent(
   if (varCount === 0 && body.length === 0) return null;
   if (body.length < varCount) {
     throw new Error(
-      t('bodyValuesMissing', { count: varCount, got: body.length }),
+      t('bodyValuesMissing', { count: varCount, got: body.length })
     );
   }
   // Trim to the variable count — extra values are dropped silently so
@@ -167,7 +158,7 @@ function textParameter(key: string, text: string): MetaSendParameter {
 
 function buttonNeedsSendParam(
   button: TemplateButton,
-  override: string | undefined,
+  override: string | undefined
 ): boolean {
   switch (button.type) {
     case 'URL':
@@ -186,7 +177,7 @@ function buttonNeedsSendParam(
 function buildButtonComponent(
   button: TemplateButton,
   index: number,
-  override: string | undefined,
+  override: string | undefined
 ): MetaSendComponent | null {
   if (!buttonNeedsSendParam(button, override)) return null;
 
@@ -196,7 +187,7 @@ function buildButtonComponent(
       // the button's index in the template's buttons array.
       if (!override || !override.trim()) {
         throw new Error(
-          t('urlButtonParamRequired', { n: index + 1, var: '{{1}}', index }),
+          t('urlButtonParamRequired', { n: index + 1, var: '{{1}}', index })
         );
       }
       return {
@@ -239,7 +230,7 @@ function buildButtonComponent(
  */
 export function buildSendComponents(
   template: MessageTemplate,
-  params: SendTimeParams = {},
+  params: SendTimeParams = {}
 ): MetaSendComponent[] {
   const out: MetaSendComponent[] = [];
   const header = buildHeaderComponent(template, params);

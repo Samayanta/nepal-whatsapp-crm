@@ -72,6 +72,32 @@ Key verification: the send-path assertions that predate the adapter
 status sync on `wamid.text`) pass UNCHANGED through the real
 MetaAdapter — proof the seam preserved the transport contract.
 
+## Session 5 — Phase 2 close: transport-dead removal + adapter fan-out (2026-12-12)
+
+Environment: same sandbox, Node v24.23.0, npm 11.21.3, HEAD before
+session: `22ed2aa` (clean tree).
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npx tsc --noEmit` | PASS | clean (after fixing 3 test-only typing issues in the new route tests) |
+| 2 | `npm run lint` | PASS | exit 0 — 0 errors, 46 warnings (upstream + pre-existing categories; the 2 warnings my files introduced were fixed) |
+| 3 | `npx vitest run src/lib/automations src/lib/flows src/lib/whatsapp/broadcast-*` | PASS | 305/305 — engine + broadcast paths through the real MetaAdapter |
+| 4 | `npx vitest run src/lib/automations/meta-send.test.ts` | PASS | 8/8 — the exact Meta wire-payload assertions (template components, header params) pass UNCHANGED through getMessagingAdapter → MetaAdapter — the transport contract held on the automations path too |
+| 5 | `npm test` (full) | PASS | 170 files, **1892/1892** (was 183/2018; net −126 tests = deleted suites for removed features [template lifecycle/webhook, waba-pairing, phone-health, registration, resumable-upload, verify-token, submit/sync routes] net of new suites [local template CRUD, connection-state config, health]) |
+| 6 | `npx prettier --check <changed files>` → `--write` | PASS | 26 changed files formatted; project-wide check reports 76 files (pre-existing upstream state, untouched) |
+| 7 | `npm run build` (`next build`) | PASS | exit 0 (placeholder .env.local, gitignored) — static + dynamic routes emitted |
+
+Key behavioral verifications:
+- Template manager: create/edit/delete against the new local-CRUD
+  routes (role gate + rate limit covered by new route suites).
+- /api/whatsapp/health + /api/whatsapp/config: connection-state reads
+  covered (connected row, error row, unknown state fallback, empty
+  table → 'disconnected').
+- All engine send paths (automations, flows text/media/interactive,
+  broadcast core, public-API broadcast) verified through the adapter
+  seam with existing harnesses; no meta-api mocks were needed beyond
+  the ones the send-route tests already used.
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

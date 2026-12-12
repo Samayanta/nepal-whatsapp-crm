@@ -1,10 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let storedConfig: Record<string, unknown> | null = null
-const getPhoneNumberHealth = vi.fn()
+// Provider-neutral health — reads whatsapp_connection_state (migration
+// 070). The worker is the sole writer; an empty table answers
+// 'disconnected' (Phase 2, DECISIONS D-021).
+
+let storedState: Record<string, unknown> | null = null;
+let stateReadError: { message: string } | null = null;
 
 vi.mock('@/lib/auth/account', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/auth/account')>('@/lib/auth/account')
+  const actual =
+    await vi.importActual<typeof import('@/lib/auth/account')>(
+      '@/lib/auth/account'
+    );
   return {
     ...actual,
     getCurrentAccount: vi.fn(async () => ({
@@ -14,61 +21,104 @@ vi.mock('@/lib/auth/account', async () => {
       account: { id: 'acct-1', name: 'Acme' },
       supabase: {
         from: () => {
-          const b: Record<string, unknown> = {}
-          b.select = () => b
-          b.eq = () => b
-          b.maybeSingle = async () => ({ data: storedConfig, error: null })
-          return b
+          const b: Record<string, unknown> = {};
+          b.select = () => b;
+          b.eq = () => b;
+          b.maybeSingle = async () => ({
+            data: storedState,
+            error: stateReadError,
+          });
+          return b;
         },
       },
     })),
-  }
-})
+  };
+});
 
-vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({
-  getPhoneNumberHealth: (args: unknown) => getPhoneNumberHealth(args),
-}))
-
-import { GET } from './route'
+import { GET } from './route';
 
 beforeEach(() => {
-  storedConfig = null
-  getPhoneNumberHealth.mockReset()
-})
+  storedState = null;
+  stateReadError = null;
+});
 
-describe('GET /api/whatsapp/health', () => {
-  it('reports disconnected without calling Meta when no number is connected', async () => {
-    const res = await GET()
-    expect(await res.json()).toMatchObject({ state: 'disconnected', quality: 'UNKNOWN', limit: null })
-    expect(getPhoneNumberHealth).not.toHaveBeenCalled()
-  })
+describe('GET /api/whatsapp/health (connection state)', () => {
+  it('reports disconnected when no worker has ever reported (empty table)', async () => {
+    const res = await GET();
 
-  it('returns the quality rating and messaging limit from Meta', async () => {
-    storedConfig = { phone_number_id: 'pn-1', access_token: 'enc', status: 'connected' }
-    getPhoneNumberHealth.mockResolvedValue({
-      id: 'pn-1',
-      display_phone_number: '+44 7700 900123',
-      quality_rating: 'GREEN',
-      whatsapp_business_manager_messaging_limit: 'TIER_2K',
-    })
-    const res = await GET()
-    expect(getPhoneNumberHealth).toHaveBeenCalledWith({ phoneNumberId: 'pn-1', accessToken: 'plain:enc' })
-    expect(res.headers.get('Cache-Control')).toBe('private, max-age=300')
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, max-age=300');
+    expect(await res.json()).toEqual({
+      state: 'disconnected',
+      me: null,
+      displayName: null,
+      reconnects: 0,
+      lastError: null,
+    });
+  });
+
+  it('maps a connected worker row', async () => {
+    storedState = {
+      state: 'connected',
+      me: '9779812345678',
+      display_name: 'Acme Treks',
+      reconnects: 2,
+      last_connected_at: '2026-12-12T10:00:00Z',
+      last_error_code: null,
+      last_error_message: null,
+    };
+
+    const res = await GET();
+
     expect(await res.json()).toEqual({
       state: 'connected',
-      displayPhoneNumber: '+44 7700 900123',
-      quality: 'GREEN',
-      limit: { kind: 'tier', perDay: 2000 },
-    })
-  })
+      me: '9779812345678',
+      displayName: 'Acme Treks',
+      reconnects: 2,
+      lastError: null,
+    });
+  });
 
-  it('degrades to unavailable when Meta rejects the lookup', async () => {
-    storedConfig = { phone_number_id: 'pn-1', access_token: 'enc', status: 'connected' }
-    getPhoneNumberHealth.mockRejectedValue(new Error('expired token'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const res = await GET()
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ state: 'unavailable' })
-  })
-})
+  it('exposes the last error for an error state', async () => {
+    storedState = {
+      state: 'error',
+      me: null,
+      display_name: null,
+      reconnects: 5,
+      last_connected_at: null,
+      last_error_code: 'connection_closed',
+      last_error_message: 'stream terminated',
+    };
+
+    const res = await GET();
+
+    expect(await res.json()).toMatchObject({
+      state: 'error',
+      reconnects: 5,
+      lastError: { code: 'connection_closed', message: 'stream terminated' },
+    });
+  });
+
+  it('falls back to disconnected when an unknown state value is stored', async () => {
+    storedState = {
+      state: 'warp_speed',
+      me: null,
+      display_name: null,
+      reconnects: 0,
+    };
+
+    const res = await GET();
+
+    expect(await res.json()).toMatchObject({ state: 'disconnected' });
+  });
+
+  it('degrades to disconnected when the state read fails', async () => {
+    stateReadError = { message: 'relation does not exist' };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: 'disconnected' });
+  });
+});

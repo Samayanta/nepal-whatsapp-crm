@@ -1,110 +1,116 @@
-import {
-  sendInteractiveButtons,
-  sendInteractiveList,
-  sendMediaMessage,
-  sendTextMessage,
-  type InteractiveButton,
-  type InteractiveListSection,
-  type MediaKind,
-  type MetaSendResult,
-} from '@/lib/whatsapp/meta-api'
-import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import type {
+  InteractiveButton,
+  InteractiveListSection,
+  MediaKind,
+} from '@/lib/whatsapp/meta-api';
+import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
+import { getMessagingAdapter } from '@/lib/messaging';
+import type { SendRequest } from '@/lib/messaging/types';
 import {
   persistBotMessage,
   resolveEngineRecipient,
   sendWithPhoneVariants,
-} from '@/lib/whatsapp/engine-send'
-import { supabaseAdmin } from './admin-client'
-import { getT } from '@/lib/i18n/translate'
+} from '@/lib/whatsapp/engine-send';
+import { decrypt } from '@/lib/whatsapp/encryption';
+import { supabaseAdmin } from './admin-client';
+import { getT } from '@/lib/i18n/translate';
 
-const t = getT('LibErrors')
+const t = getT('LibErrors');
 
-// Flows-side Meta sender. Shared send plumbing lives in
-// src/lib/whatsapp/engine-send.ts.
+// Flows-side messaging sender (Phase 2, P2-08: through the messaging
+// adapter seam — the transport is chosen by MESSAGING_PROVIDER).
+// Shared send plumbing lives in src/lib/whatsapp/engine-send.ts.
 
 /**
- * Resolve the account's Meta sending credentials: the phone number id
- * plus the DECRYPTED access token from `whatsapp_config`. The single
- * home for that decrypt step — callers outside this file (the AI
- * auto-reply's typing indicator) reuse it rather than growing a copy.
+ * Resolve the account's interim Meta sending credentials: the phone
+ * number id plus the DECRYPTED access token from `whatsapp_config`.
+ *
+ * Kept for callers that talk to the Meta transport directly without an
+ * adapter equivalent — today that is the AI auto-reply's typing
+ * indicator (`sendTypingIndicator`), which has no adapter method by
+ * design (typing is not part of the v1 provider contract). Removed
+ * together with the Meta transport at Phase 3 exit.
  */
 export async function loadAccountMetaCredentials(
   db: ReturnType<typeof supabaseAdmin>,
-  accountId: string,
+  accountId: string
 ): Promise<{ phoneNumberId: string; accessToken: string }> {
   const { data: config, error: configErr } = await db
     .from('whatsapp_config')
     .select('phone_number_id, access_token')
     .eq('account_id', accountId)
-    .single()
+    .single();
   if (configErr || !config) {
-    throw new Error(t('send.notConfigured'))
+    throw new Error(t('send.notConfigured'));
   }
   return {
     phoneNumberId: config.phone_number_id,
     accessToken: decrypt(config.access_token),
-  }
+  };
 }
 
 interface EngineSendTargetArgs {
-  accountId: string
-  conversationId: string
-  contactId: string
+  accountId: string;
+  conversationId: string;
+  contactId: string;
 }
 
-/** Resolve recipient → load credentials → send with phone variants → persist. */
+/** Resolve recipient → send through the adapter with phone variants → persist. */
 async function engineSendBase(
   args: EngineSendTargetArgs,
-  send: (
-    creds: { phoneNumberId: string; accessToken: string },
-    phone: string,
-  ) => Promise<MetaSendResult>,
+  base: Pick<
+    SendRequest,
+    'kind' | 'text' | 'mediaUrl' | 'filename' | 'interactive'
+  >,
   message: (waMessageId: string) => {
-    row: Record<string, unknown>
-    lastMessageText: string
-  },
+    row: Record<string, unknown>;
+    lastMessageText: string;
+  }
 ): Promise<{ whatsapp_message_id: string }> {
-  const db = supabaseAdmin()
+  const db = supabaseAdmin();
 
-  const recipient = await resolveEngineRecipient(db, args)
+  const recipient = await resolveEngineRecipient(db, args);
 
-  const creds = await loadAccountMetaCredentials(db, args.accountId)
+  const adapter = getMessagingAdapter(db);
 
   const waMessageId = await sendWithPhoneVariants(
     db,
     recipient,
     async (phone) => {
-      const r = await send(creds, phone)
-      return r.messageId
-    },
-  )
+      const r = await adapter.send({
+        accountId: args.accountId,
+        to: phone,
+        ...base,
+      });
+      return r.providerMessageId;
+    }
+  );
 
   await persistBotMessage(db, {
     accountId: args.accountId,
     conversationId: args.conversationId,
     ...message(waMessageId),
-  })
+  });
 
-  return { whatsapp_message_id: waMessageId }
+  return { whatsapp_message_id: waMessageId };
 }
 
 interface SendTextEngineArgs {
   /** Account-level tenancy key. Drives contact + whatsapp_config
    *  lookups so a flow authored by user A still sends through the
    *  WhatsApp number user B saved on the same account. */
-  accountId: string
+  accountId: string;
   /** Original author of the flow — used for INSERT audit columns
    *  and for resolving the agent's identity in logs. Not consulted
    *  for tenancy. */
-  userId: string
-  conversationId: string
-  contactId: string
-  text: string
+  userId: string;
+  conversationId: string;
+  contactId: string;
+  text: string;
   /** Marks the persisted message row `ai_generated = true` so the inbox
    *  badges it as an AI reply. Only the auto-reply bot sets this;
    *  deterministic Flow/automation sends leave it false. */
-  aiGenerated?: boolean
+  aiGenerated?: boolean;
 }
 
 /**
@@ -115,17 +121,14 @@ interface SendTextEngineArgs {
  * send_message case) or suspend awaiting a text reply (collect_input).
  */
 export async function engineSendText(
-  args: SendTextEngineArgs,
+  args: SendTextEngineArgs
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendTextMessage({
-        phoneNumberId,
-        accessToken,
-        to: phone,
-        text: args.text,
-      }),
+    {
+      kind: 'text',
+      text: args.text,
+    },
     (waMessageId) => ({
       row: {
         content_type: 'text',
@@ -135,20 +138,20 @@ export async function engineSendText(
         ai_generated: args.aiGenerated ?? false,
       },
       lastMessageText: args.text,
-    }),
-  )
+    })
+  );
 }
 
 interface SendMediaEngineArgs {
-  accountId: string
-  userId: string
-  conversationId: string
-  contactId: string
-  kind: MediaKind
-  link: string
-  caption?: string
+  accountId: string;
+  userId: string;
+  conversationId: string;
+  contactId: string;
+  kind: MediaKind;
+  link: string;
+  caption?: string;
   /** Document-only; ignored by Meta for image/video. */
-  filename?: string
+  filename?: string;
 }
 
 /**
@@ -161,25 +164,20 @@ interface SendMediaEngineArgs {
  * the media kind so the inbox renders the right preview.
  */
 export async function engineSendMedia(
-  args: SendMediaEngineArgs,
+  args: SendMediaEngineArgs
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendMediaMessage({
-        phoneNumberId,
-        accessToken,
-        to: phone,
-        accountId: args.accountId,
-        kind: args.kind,
-        link: args.link,
-        caption: args.caption,
-        filename: args.filename,
-      }),
+    {
+      kind: args.kind,
+      text: args.caption ?? null,
+      mediaUrl: args.link,
+      filename: args.filename ?? null,
+    },
     (waMessageId) => {
       // Media content types are allowed since migrations 001/010; the
       // caption doubles as the conversation preview.
-      const preview = args.caption?.trim() || `[${args.kind}]`
+      const preview = args.caption?.trim() || `[${args.kind}]`;
       return {
         row: {
           content_type: args.kind,
@@ -188,32 +186,32 @@ export async function engineSendMedia(
           status: 'sent',
         },
         lastMessageText: preview,
-      }
-    },
-  )
+      };
+    }
+  );
 }
 
 interface SendInteractiveButtonsEngineArgs {
-  accountId: string
-  userId: string
-  conversationId: string
-  contactId: string
-  bodyText: string
-  buttons: InteractiveButton[]
-  headerText?: string
-  footerText?: string
+  accountId: string;
+  userId: string;
+  conversationId: string;
+  contactId: string;
+  bodyText: string;
+  buttons: InteractiveButton[];
+  headerText?: string;
+  footerText?: string;
 }
 
 interface SendInteractiveListEngineArgs {
-  accountId: string
-  userId: string
-  conversationId: string
-  contactId: string
-  bodyText: string
-  buttonLabel: string
-  sections: InteractiveListSection[]
-  headerText?: string
-  footerText?: string
+  accountId: string;
+  userId: string;
+  conversationId: string;
+  contactId: string;
+  bodyText: string;
+  buttonLabel: string;
+  sections: InteractiveListSection[];
+  headerText?: string;
+  footerText?: string;
 }
 
 /**
@@ -228,9 +226,9 @@ interface SendInteractiveListEngineArgs {
  * the `flow_runs.last_prompt_message_id` field for later reference.
  */
 export async function engineSendInteractiveButtons(
-  args: SendInteractiveButtonsEngineArgs,
+  args: SendInteractiveButtonsEngineArgs
 ): Promise<{ whatsapp_message_id: string }> {
-  return sendInteractiveViaMeta({ ...args, kind: 'buttons' })
+  return sendInteractiveViaMeta({ ...args, kind: 'buttons' });
 }
 
 /**
@@ -238,74 +236,55 @@ export async function engineSendInteractiveButtons(
  * Used when the flow needs more than 3 options (Meta's button cap).
  */
 export async function engineSendInteractiveList(
-  args: SendInteractiveListEngineArgs,
+  args: SendInteractiveListEngineArgs
 ): Promise<{ whatsapp_message_id: string }> {
-  return sendInteractiveViaMeta({ ...args, kind: 'list' })
+  return sendInteractiveViaMeta({ ...args, kind: 'list' });
 }
 
 type SendInput =
   | (SendInteractiveButtonsEngineArgs & { kind: 'buttons' })
-  | (SendInteractiveListEngineArgs & { kind: 'list' })
+  | (SendInteractiveListEngineArgs & { kind: 'list' });
 
 async function sendInteractiveViaMeta(
-  input: SendInput,
+  input: SendInput
 ): Promise<{ whatsapp_message_id: string }> {
+  // interactive_reply_id stays unset (the inbound pipeline fills it on
+  // the customer's tap); the payload is stored so the inbox can re-render it.
+  const interactivePayload: InteractiveMessagePayload =
+    input.kind === 'buttons'
+      ? {
+          kind: 'buttons',
+          body: input.bodyText,
+          header: input.headerText,
+          footer: input.footerText,
+          buttons: input.buttons,
+        }
+      : {
+          kind: 'list',
+          body: input.bodyText,
+          header: input.headerText,
+          footer: input.footerText,
+          button_label: input.buttonLabel,
+          sections: input.sections,
+        };
+
   return engineSendBase(
     input,
-    ({ phoneNumberId, accessToken }, phone) => {
-      if (input.kind === 'buttons') {
-        return sendInteractiveButtons({
-          phoneNumberId,
-          accessToken,
-          to: phone,
-          bodyText: input.bodyText,
-          buttons: input.buttons,
-          headerText: input.headerText,
-          footerText: input.footerText,
-        })
-      }
-      return sendInteractiveList({
-        phoneNumberId,
-        accessToken,
-        to: phone,
-        bodyText: input.bodyText,
-        buttonLabel: input.buttonLabel,
-        sections: input.sections,
-        headerText: input.headerText,
-        footerText: input.footerText,
-      })
+    {
+      kind:
+        input.kind === 'buttons' ? 'interactive_buttons' : 'interactive_list',
+      text: input.bodyText,
+      interactive: interactivePayload,
     },
-    (waMessageId) => {
-      // interactive_reply_id stays unset (the webhook fills it on the
-      // customer's tap); the payload is stored so the inbox can re-render it.
-      const interactivePayload: InteractiveMessagePayload =
-        input.kind === 'buttons'
-          ? {
-              kind: 'buttons',
-              body: input.bodyText,
-              header: input.headerText,
-              footer: input.footerText,
-              buttons: input.buttons,
-            }
-          : {
-              kind: 'list',
-              body: input.bodyText,
-              header: input.headerText,
-              footer: input.footerText,
-              button_label: input.buttonLabel,
-              sections: input.sections,
-            }
-
-      return {
-        row: {
-          content_type: 'interactive',
-          content_text: input.bodyText,
-          interactive_payload: interactivePayload,
-          message_id: waMessageId,
-          status: 'sent',
-        },
-        lastMessageText: input.bodyText,
-      }
-    },
-  )
+    (waMessageId) => ({
+      row: {
+        content_type: 'interactive',
+        content_text: input.bodyText,
+        interactive_payload: interactivePayload,
+        message_id: waMessageId,
+        status: 'sent',
+      },
+      lastMessageText: input.bodyText,
+    })
+  );
 }

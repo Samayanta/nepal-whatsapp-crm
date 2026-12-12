@@ -33,6 +33,63 @@ WhatsApp CRM (branding configurable).
   TEST_RESULTS).
 - No application code changed in Phase 0.
 
+### Phase 1 — 2026-12-12
+
+- docs/MESSAGING_ARCHITECTURE.md written and approved: MessagingAdapter
+  interface (no sendTemplate — templates resolve pre-adapter), worker
+  topology (second entrypoint of the same package), DB-backed encrypted
+  Baileys AuthState, storage-ref media flow, whatsapp_connection_state
+  model, Meta feature fate table.
+- Sequencing decision D-017: decouple Meta behind the adapter first,
+  delete Meta at Phase 3 exit after Baileys is proven.
+- No application code changed in Phase 1 (planning phase).
+
+### Phase 2 — 2026-12-12
+
+> **Migration required:** apply `supabase/migrations/070_messaging_connection_state.sql`
+> and `071_redeem_invitation_messaging_tables.sql` (whatsapp_connection_state +
+> whatsapp_session_keys tables with RLS, and the extended redeem-invitation
+> guard).
+
+#### Added
+
+- Provider-agnostic messaging seam: `src/lib/messaging/` (adapter
+  interface, typed errors, NoopAdapter, worker HTTP client,
+  interim MetaAdapter) — every WhatsApp send in the product now flows
+  through it (`MESSAGING_PROVIDER`, default `meta`).
+- Inbound pipeline extracted from the webhook route into
+  `src/lib/messaging/inbound/` — the webhook route is now a thin
+  Meta translation layer (deleted at Phase 3 exit).
+- Local template CRUD: `POST /api/whatsapp/templates` creates a row
+  with status APPROVED (immediately usable by the inbox picker and
+  broadcast wizard); `templates/[id]` PATCH/DELETE are local-only.
+- Connection-state surfaces: `/api/whatsapp/health` and
+  `/api/whatsapp/config` (GET) read `whatsapp_connection_state`;
+  the settings panel, settings overview tile and dashboard health chip
+  render the six-state model ('disconnected' until the Phase 3 worker
+  exists).
+
+#### Changed
+
+- Templates are local content — the Meta approval lifecycle (submit,
+  sync, edit-resubmit, delete-on-Meta, status webhooks) is gone;
+  variable substitution and media headers are unchanged.
+- `/api/whatsapp/config` POST saves only the transport-neutral
+  `mirror_inbound_media` setting.
+- Automations, flows (text/media/interactive), broadcasts, the public
+  API v1 and (transitively) the MCP server send through the messaging
+  adapter.
+
+#### Removed
+
+- Meta Cloud API onboarding surfaces: WABA pairing, phone-number
+  registration (+ PIN), registration diagnostics, phone health /
+  quality / messaging limits, verify-registration endpoint, the Meta
+  credentials form, webhook-URL setup instructions, multi-WABA docs.
+- Meta-only env vars `META_APP_ID`, `META_API_VERSION`,
+  `WHATSAPP_TEMPLATES_DRY_RUN` (`META_APP_SECRET` retained until the
+  Phase 3 transport swap).
+
 > **Disclosed upfront:** the finished product uses an unofficial WhatsApp
 > Web integration through Baileys. It is not affiliated with or endorsed
 > by WhatsApp or Meta. Account restrictions and connectivity interruptions

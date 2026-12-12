@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireRole, type AccountContext } from '@/lib/auth/account';
-import { decrypt } from '@/lib/whatsapp/encryption';
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators';
 import {
   checkRateLimit,
@@ -19,14 +17,6 @@ import { getT } from '@/lib/i18n/translate';
 const t = getT('Api');
 
 type Failure = { ok: false; response: NextResponse };
-
-/** WHATSAPP_TEMPLATES_DRY_RUN=true|1 skips every Meta call. */
-export function isTemplatesDryRun(): boolean {
-  return (
-    process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
-    process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
-  );
-}
 
 /** Require an admin caller and apply the whatsapp-admin rate limit. */
 export async function requireTemplateAdmin(): Promise<
@@ -71,43 +61,5 @@ export function templatePayloadColumns(payload: TemplatePayload) {
     footer_text: payload.footer_text ?? null,
     buttons: payload.buttons ?? null,
     sample_values: payload.sample_values ?? null,
-  };
-}
-
-/** WABA id + decrypted token from whatsapp_config (400 if missing). */
-export async function loadWabaCredentials(
-  supabase: SupabaseClient,
-  accountId: string
-): Promise<{ ok: true; wabaId: string; accessToken: string } | Failure> {
-  const { data: config, error: configError } = await supabase
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
-
-  if (configError || !config) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: t('common.whatsappNotConfiguredConnect') },
-        { status: 400 }
-      ),
-    };
-  }
-
-  if (!config.waba_id) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: t('common.wabaIdMissing') },
-        { status: 400 }
-      ),
-    };
-  }
-
-  return {
-    ok: true,
-    wabaId: config.waba_id,
-    accessToken: decrypt(config.access_token),
   };
 }

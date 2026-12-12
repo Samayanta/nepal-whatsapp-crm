@@ -1,23 +1,16 @@
-import { NextResponse, after } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
-import { markRegisteredFromInbound } from '@/lib/whatsapp/registration-from-inbound'
-import type { WaContactPayload } from '@/lib/whatsapp/wa-identity'
+import { NextResponse, after } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
+import { markRegisteredFromInbound } from '@/lib/whatsapp/registration-from-inbound';
+import type { WaContactPayload } from '@/lib/whatsapp/wa-identity';
 import {
   verifyMetaWebhookSignature,
   verifyTokenMatches,
-} from '@/lib/whatsapp/webhook-signature'
-import { readCappedBody } from '@/lib/whatsapp/webhook-body'
-import {
-  handleTemplateWebhookChange,
-  isTemplateWebhookField,
-} from '@/lib/whatsapp/template-webhook'
-import { applyStatusUpdate } from '@/lib/messaging/inbound/status'
-import { processMessage } from '@/lib/messaging/inbound/message'
-import type {
-  MetaError,
-  WhatsAppMessage,
-} from '@/lib/messaging/inbound/types'
+} from '@/lib/whatsapp/webhook-signature';
+import { readCappedBody } from '@/lib/whatsapp/webhook-body';
+import { applyStatusUpdate } from '@/lib/messaging/inbound/status';
+import { processMessage } from '@/lib/messaging/inbound/message';
+import type { MetaError, WhatsAppMessage } from '@/lib/messaging/inbound/types';
 
 // ============================================================
 // Meta Cloud API webhook — TRANSLATION LAYER ONLY.
@@ -37,95 +30,95 @@ import type {
 // Inbound processing can fan out to per-media Meta verification calls, so
 // give it headroom beyond the platform default (Vercel clamps this to the
 // plan's ceiling). Tune as needed.
-export const maxDuration = 60
+export const maxDuration = 60;
 
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-let _adminClient: any = null
+let _adminClient: any = null;
 function supabaseAdmin() {
   if (!_adminClient) {
     _adminClient = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
+    );
   }
-  return _adminClient
+  return _adminClient;
 }
 
 interface WhatsAppWebhookEntry {
-  id: string
+  id: string;
   changes: Array<{
     value: {
-      messaging_product: string
+      messaging_product: string;
       metadata: {
-        display_phone_number: string
-        phone_number_id: string
-      }
+        display_phone_number: string;
+        phone_number_id: string;
+      };
       contacts?: Array<{
-        profile: { name?: string; username?: string }
+        profile: { name?: string; username?: string };
         /** Absent for a username-only sender — see WhatsAppMessage.from. */
-        wa_id?: string
-        user_id?: string
-        parent_user_id?: string
-      }>
-      messages?: WhatsAppMessage[]
+        wa_id?: string;
+        user_id?: string;
+        parent_user_id?: string;
+      }>;
+      messages?: WhatsAppMessage[];
       statuses?: Array<{
-        id: string
-        status: string
-        timestamp: string
-        recipient_id: string
+        id: string;
+        status: string;
+        timestamp: string;
+        recipient_id: string;
         /**
          * Only present when `status === 'failed'`. Meta's reason for the
          * failure — `code` is a stable numeric error code (e.g. 131049),
          * `title` a short label, `error_data.details` the human-readable
          * explanation. See #535.
          */
-        errors?: MetaError[]
-      }>
-    }
-    field: string
-  }>
+        errors?: MetaError[];
+      }>;
+    };
+    field: string;
+  }>;
 }
 
 // GET - Webhook verification
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url)
-    const mode = searchParams.get('hub.mode')
-    const challenge = searchParams.get('hub.challenge')
-    const verifyToken = searchParams.get('hub.verify_token')
+    const { searchParams } = new URL(request.url);
+    const mode = searchParams.get('hub.mode');
+    const challenge = searchParams.get('hub.challenge');
+    const verifyToken = searchParams.get('hub.verify_token');
 
     if (mode !== 'subscribe' || !challenge || !verifyToken) {
       return NextResponse.json(
         { error: 'Missing verification parameters' },
         { status: 400 }
-      )
+      );
     }
 
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
-      .select('id, verify_token')
+      .select('id, verify_token');
 
     if (configError || !configs) {
-      console.error('Error fetching configs for verification:', configError)
+      console.error('Error fetching configs for verification:', configError);
       return NextResponse.json(
         { error: 'Verification failed' },
         { status: 403 }
-      )
+      );
     }
 
     // Check if any config's verify_token matches. Also collect the
     // matching row so we can opportunistically upgrade its token to
     // GCM if it was still in the legacy CBC format.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let matchedConfig: any = null
+    let matchedConfig: any = null;
     for (const config of configs) {
-      if (!config.verify_token) continue
+      if (!config.verify_token) continue;
       try {
         if (verifyTokenMatches(decrypt(config.verify_token), verifyToken)) {
-          matchedConfig = config
-          break
+          matchedConfig = config;
+          break;
         }
       } catch {
         // Malformed / wrong-key token row — skip it and keep checking.
@@ -144,28 +137,28 @@ export async function GET(request: Request) {
             if (error) {
               console.warn(
                 '[webhook] verify_token GCM upgrade failed:',
-                (error as { message?: string })?.message ?? error,
-              )
+                (error as { message?: string })?.message ?? error
+              );
             }
-          })
+          });
       }
       // Return challenge as plain text
       return new Response(challenge, {
         status: 200,
         headers: { 'Content-Type': 'text/plain' },
-      })
+      });
     }
 
     return NextResponse.json(
       { error: 'Verification token mismatch' },
       { status: 403 }
-    )
+    );
   } catch (error) {
-    console.error('Error in webhook GET verification:', error)
+    console.error('Error in webhook GET verification:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
-    )
+    );
   }
 }
 
@@ -173,26 +166,26 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   // Read raw body first so we can HMAC-verify the exact bytes Meta
   // signed. request.json() would re-encode and break the signature.
-  const rawBody = await readCappedBody(request)
+  const rawBody = await readCappedBody(request);
   if (rawBody === null) {
-    console.warn('[webhook] rejected oversized payload')
-    return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
+    console.warn('[webhook] rejected oversized payload');
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   }
-  const signature = request.headers.get('x-hub-signature-256')
+  const signature = request.headers.get('x-hub-signature-256');
 
   if (!verifyMetaWebhookSignature(rawBody, signature)) {
     // 401 (not 200) — we want Meta's delivery dashboard to show failures
     // loudly if a misconfiguration causes signatures to stop matching,
     // rather than silently eating events.
-    console.warn('[webhook] rejected request with invalid signature')
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+    console.warn('[webhook] rejected request with invalid signature');
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
-  let body: { entry?: WhatsAppWebhookEntry[] }
+  let body: { entry?: WhatsAppWebhookEntry[] };
   try {
-    body = JSON.parse(rawBody)
+    body = JSON.parse(rawBody);
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
   // Process AFTER the response so we ack Meta within their ~20s timeout
@@ -211,78 +204,66 @@ export async function POST(request: Request) {
   // maxDuration).
   after(async () => {
     try {
-      await processWebhook(body)
+      await processWebhook(body);
     } catch (error) {
-      console.error('Error processing webhook:', error)
+      console.error('Error processing webhook:', error);
     }
-  })
+  });
 
-  return NextResponse.json({ status: 'received' }, { status: 200 })
+  return NextResponse.json({ status: 'received' }, { status: 200 });
 }
 
 async function resolveAccountForPhoneNumber(
   phoneNumberId: string | undefined
 ): Promise<string | null> {
-  if (!phoneNumberId) return null
+  if (!phoneNumberId) return null;
   const { data, error } = await supabaseAdmin()
     .from('whatsapp_config')
     .select('account_id')
-    .eq('phone_number_id', phoneNumberId)
+    .eq('phone_number_id', phoneNumberId);
 
   if (error) {
-    console.error('Error resolving account for status update:', phoneNumberId, error)
-    return null
+    console.error(
+      'Error resolving account for status update:',
+      phoneNumberId,
+      error
+    );
+    return null;
   }
   if (!data || data.length !== 1) {
     console.error(
       `Status update for phone_number_id ${phoneNumberId} matched ${data?.length ?? 0} configs; message statuses skipped`
-    )
-    return null
+    );
+    return null;
   }
-  return data[0].account_id
+  return data[0].account_id;
 }
 
 async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
-  if (!body.entry) return
+  if (!body.entry) return;
 
   for (const entry of body.entry) {
     for (const change of entry.changes) {
-      // Template-lifecycle events (status / quality / components
-      // updates from Meta) come in on a different change.field and
-      // have a different value shape — route them through the
-      // dedicated handler. Skip the messaging branches below so we
-      // don't try to read message-shaped fields off a template event.
-      // `entry.id` is the WABA id for template events — the handler
-      // needs it to resolve the owning account when the template has
-      // no local row yet (#534).
-      if (isTemplateWebhookField(change.field)) {
-        await handleTemplateWebhookChange(
-          {
-            field: change.field,
-            value: change.value as unknown,
-            wabaId: entry.id,
-          },
-          supabaseAdmin(),
-        )
-        continue
-      }
-
-      const value = change.value
+      // Template-lifecycle events (status / quality / components updates)
+      // no longer exist: the Meta template approval flow was removed in
+      // Phase 2 (DECISIONS D-009) and templates are local content. Any
+      // non-messaging change.field is skipped by the branches below.
+      const value = change.value;
 
       // Handle status updates
       if (value.statuses) {
         const statusAccountId = await resolveAccountForPhoneNumber(
           value.metadata?.phone_number_id
-        )
+        );
         for (const status of value.statuses) {
-          await applyStatusUpdate(supabaseAdmin(), status, statusAccountId)
+          await applyStatusUpdate(supabaseAdmin(), status, statusAccountId);
         }
       }
 
       // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      if (!value.messages || !value.contacts) continue;
 
-      const phoneNumberId = value.metadata.phone_number_id
+      const phoneNumberId = value.metadata.phone_number_id;
 
       // Find user's config by phone_number_id. `.single()` returns
       // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
@@ -292,20 +273,20 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       const { data: configRows, error: configError } = await supabaseAdmin()
         .from('whatsapp_config')
         .select('*')
-        .eq('phone_number_id', phoneNumberId)
+        .eq('phone_number_id', phoneNumberId);
 
       if (configError) {
         console.error(
           'Error fetching whatsapp_config for phone_number_id:',
           phoneNumberId,
           configError
-        )
-        continue
+        );
+        continue;
       }
 
       if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
+        console.error('No config found for phone_number_id:', phoneNumberId);
+        continue;
       }
 
       if (configRows.length > 1) {
@@ -314,23 +295,26 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           phoneNumberId,
           '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
           'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
+          configRows.map(
+            (r: { account_id: string; user_id: string }) =>
+              `${r.account_id} (admin ${r.user_id})`
+          )
+        );
+        continue;
       }
 
-      const config = configRows[0]
+      const config = configRows[0];
 
       if (!config.registered_at) {
-        await markRegisteredFromInbound(supabaseAdmin(), config.id)
+        await markRegisteredFromInbound(supabaseAdmin(), config.id);
       }
 
-      const decryptedAccessToken = decrypt(config.access_token)
+      const decryptedAccessToken = decrypt(config.access_token);
 
       for (let i = 0; i < value.messages.length; i++) {
-        const message = value.messages[i]
+        const message = value.messages[i];
         const contact: WaContactPayload | undefined =
-          value.contacts[i] || value.contacts[0]
+          value.contacts[i] || value.contacts[0];
 
         await processMessage(
           supabaseAdmin(),
@@ -348,7 +332,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
           config.mirror_inbound_media !== false
-        )
+        );
       }
     }
   }

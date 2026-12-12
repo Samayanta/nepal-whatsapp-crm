@@ -1,59 +1,98 @@
-import { NextResponse } from 'next/server'
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
-import { decrypt } from '@/lib/whatsapp/encryption'
-import { getPhoneNumberHealth } from '@/lib/whatsapp/meta-api'
+import { NextResponse } from 'next/server';
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import {
-  parseMessagingLimit,
-  parseQualityRating,
-  type PhoneHealth,
-} from '@/lib/whatsapp/phone-health'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 
-const CACHE_HEADERS = { 'Cache-Control': 'private, max-age=300' }
+const CACHE_HEADERS = { 'Cache-Control': 'private, max-age=300' };
 
-function reply(body: PhoneHealth) {
-  return NextResponse.json(body, { headers: CACHE_HEADERS })
+// Mirror of the TS ConnectionState union
+// (src/lib/messaging/types.ts, migration 070).
+const CONNECTION_STATES = [
+  'disconnected',
+  'connecting',
+  'qr_pending',
+  'connected',
+  'logged_out',
+  'error',
+] as const;
+
+type ConnectionState = (typeof CONNECTION_STATES)[number];
+
+interface ConnectionHealth {
+  state: ConnectionState;
+  /** Connected number digits, e.g. '9779812345678'. */
+  me: string | null;
+  displayName: string | null;
+  reconnects: number;
+  lastError: { code: string | null; message: string | null } | null;
 }
 
-const EMPTY: Omit<PhoneHealth, 'state'> = {
-  displayPhoneNumber: null,
-  quality: 'UNKNOWN',
-  limit: null,
-}
+const DISCONNECTED: ConnectionHealth = {
+  state: 'disconnected',
+  me: null,
+  displayName: null,
+  reconnects: 0,
+  lastError: null,
+};
 
+/**
+ * GET /api/whatsapp/health
+ *
+ * Provider-neutral connection health, read from
+ * whatsapp_connection_state (migration 070, DECISIONS D-021). The
+ * WhatsApp worker is the sole writer of that table; until the worker
+ * exists (Phase 3) the table is empty and this answers 'disconnected'.
+ */
 export async function GET() {
   try {
-    const { supabase, accountId, userId } = await getCurrentAccount()
+    const { supabase, accountId, userId } = await getCurrentAccount();
 
-    const limit = checkRateLimit(`whatsapp-health:${userId}`, RATE_LIMITS.whatsappHealth)
-    if (!limit.success) return rateLimitResponse(limit)
+    const limit = checkRateLimit(
+      `whatsapp-health:${userId}`,
+      RATE_LIMITS.whatsappHealth
+    );
+    if (!limit.success) return rateLimitResponse(limit);
 
-    const { data: config } = await supabase
-      .from('whatsapp_config')
-      .select('phone_number_id, access_token, status')
+    const { data: state, error } = await supabase
+      .from('whatsapp_connection_state')
+      .select(
+        'state, me, display_name, reconnects, last_error_code, last_error_message'
+      )
       .eq('account_id', accountId)
-      .maybeSingle()
+      .maybeSingle();
 
-    if (!config || config.status !== 'connected' || !config.phone_number_id) {
-      return reply({ state: 'disconnected', ...EMPTY })
+    if (error || !state) {
+      // Empty table = no worker has ever reported for this account.
+      if (error) {
+        console.error('[whatsapp/health] state read failed:', error.message);
+      }
+      return NextResponse.json(DISCONNECTED, { headers: CACHE_HEADERS });
     }
 
-    try {
-      const info = await getPhoneNumberHealth({
-        phoneNumberId: config.phone_number_id,
-        accessToken: decrypt(config.access_token),
-      })
-      return reply({
-        state: 'connected',
-        displayPhoneNumber: info.display_phone_number ?? null,
-        quality: parseQualityRating(info.quality_rating),
-        limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
-      })
-    } catch (err) {
-      console.error('[whatsapp/health] lookup failed:', err instanceof Error ? err.message : err)
-      return reply({ state: 'unavailable', ...EMPTY })
-    }
+    const safeState: ConnectionState = (
+      CONNECTION_STATES as readonly string[]
+    ).includes(state.state)
+      ? (state.state as ConnectionState)
+      : 'disconnected';
+
+    const body: ConnectionHealth = {
+      state: safeState,
+      me: state.me ?? null,
+      displayName: state.display_name ?? null,
+      reconnects: state.reconnects ?? 0,
+      lastError:
+        state.last_error_code || state.last_error_message
+          ? {
+              code: state.last_error_code ?? null,
+              message: state.last_error_message ?? null,
+            }
+          : null,
+    };
+    return NextResponse.json(body, { headers: CACHE_HEADERS });
   } catch (err) {
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }
