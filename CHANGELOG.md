@@ -9,6 +9,35 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+---
+
+## [Unreleased] — Nepal WhatsApp CRM transformation
+
+This repository is a commercial transformation of upstream wacrm
+(upstream changelog below, preserved for reference). The transformation
+replaces the Meta WhatsApp Business Cloud API integration with a
+persistent Baileys-powered WhatsApp Web connection, and repackages the
+app for single-tenant, per-customer deployment. Working title: Nepal
+WhatsApp CRM (branding configurable).
+
+### Phase 0 — 2026-12-12
+
+- Imported upstream `a0b36ad` (wacrm 0.8.0) with full history; MIT license
+  and copyright notices preserved.
+- Baseline audit completed (docs/PHASE0_BASELINE_AUDIT.md): Meta
+  dependency inventory, CRM feature inventory, 38-table schema map.
+- Baseline verification all green: lint 0 errors, typecheck clean,
+  1996/1996 vitest tests, production build passes, 0 npm audit
+  vulnerabilities (TEST_RESULTS.md).
+- Project memory files added (PROJECT_STATE, TASKS, DECISIONS, HANDOFF,
+  TEST_RESULTS).
+- No application code changed in Phase 0.
+
+> **Disclosed upfront:** the finished product uses an unofficial WhatsApp
+> Web integration through Baileys. It is not affiliated with or endorsed
+> by WhatsApp or Meta. Account restrictions and connectivity interruptions
+> are possible.
+
 ## [0.8.1] — 2026-07-10
 
 Fixes inbound chats fragmenting into multiple threads for the same

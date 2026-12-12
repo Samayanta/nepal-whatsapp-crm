@@ -1,0 +1,45 @@
+# TEST_RESULTS — actual commands and results, per session
+
+Policy (DECISIONS D-012/D-015): only real executed commands and real exit
+codes are recorded here. Mocked tests are labeled "tested with mocks".
+Real-device WhatsApp tests are recorded ONLY when a real WhatsApp account
+was used; until then TEST G stays PENDING.
+
+---
+
+## Session 1 — Phase 0 baseline (2026-12-12)
+
+Environment: sandbox (Linux), Node v24.23.0, npm 11.21.3, git 2.47.3,
+upstream HEAD `a0b36ad`, version 0.8.0. Placeholder `.env.local` used for
+build (gitignored; dummy Supabase/Meta values — no real credentials present).
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `git clone https://github.com/ArnasDon/wacrm.git` | PASS | exit 0 |
+| 2 | license check (`LICENSE`) | PASS | MIT, Copyright (c) 2026 Arnas Donauskas |
+| 3 | tracked-secrets scan (`git ls-files \| rg -i '\.env\|secret\|credential'`) | PASS | only `.env.example`, `mcp-server/.env.example`, rotation script/tests |
+| 4 | `npm ci --no-audit --no-fund` | PASS | 3 install scripts blocked by npm 11 (@parcel/watcher, @swc/core, unrs-resolver) — prebuilt fallbacks, suite unaffected |
+| 5 | `npm run lint` | PASS | exit 0 — 0 errors, 39 pre-existing warnings (upstream state) |
+| 6 | `npm run typecheck` (`tsc --noEmit`) | PASS | exit 0, no errors |
+| 7 | `npm test` (`vitest run`) | PASS | **180 files, 1996/1996 tests passed**, 40.3s |
+| 8 | `npm run build` (`next build`) | PASS | exit 0; static + dynamic routes emitted (login, signup, inbox, contacts, pipelines, broadcasts, automations, flows, agents, settings, notifications, dashboard; api/health etc.) |
+| 9 | `npm audit --omit=dev` | PASS | 0 vulnerabilities |
+| 10 | `npm audit` (incl. dev) | PASS | 0 vulnerabilities |
+
+Direct dependencies: 24 production, 12 dev (audit §9).
+
+Upstream test infrastructure observed: Vitest 5 unit suite (180 files)
+covering webhooks lib, whatsapp lib (meta-api, send-message, templates,
+encryption, secret-rotation…), automations, flows, inbox, contacts, AI,
+api/v1, api-keys, middleware, i18n, health route. **No Playwright/E2E yet** —
+to be added in Phase 7 (TASKS P7-08).
+
+Baseline conclusion: the application is fully green at import; any failure
+after a transformation phase is caused by that phase, not upstream.
+
+## TEST G — real WhatsApp device acceptance
+
+**PENDING.** No real WhatsApp account was used in any session so far. Results
+will be appended here, dated and signed with the session number, once a real
+device pairing test has actually been performed (QR scan with a real account,
+real inbound/outbound messages, real reconnection).
