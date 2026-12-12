@@ -6,7 +6,9 @@
 // Given a conversation and message params, this:
 //   1. validates the params for the message type,
 //   2. loads the conversation + contact + WhatsApp config,
-//   3. sends to Meta (with phone-variant retry + contact auto-fix),
+//   3. sends through the MessagingAdapter (with phone-variant retry
+//      + contact auto-fix) — the engine itself is selected by
+//      MESSAGING_PROVIDER (Meta today, the Baileys worker in Phase 3),
 //   4. persists the message + updates the conversation,
 //   5. pauses any active Flow run for the contact (agent stepped in).
 //
@@ -14,21 +16,14 @@
 // `accountId` and throws `SendMessageError` on failure. The callers
 // own auth, rate-limiting, body parsing, and mapping the error to
 // their respective response shapes (internal `{ error }` vs the v1
-// envelope). Behaviour is identical to the original inline route —
-// this is a straight extraction so the public endpoint can reuse it
-// without duplicating ~250 lines of Meta plumbing.
+// envelope).
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import {
-  sendTextMessage,
-  sendTemplateMessage,
-  sendMediaMessage,
-  sendInteractiveButtons,
-  sendInteractiveList,
-  type MediaKind,
-} from '@/lib/whatsapp/meta-api';
+import { getMessagingAdapter } from '@/lib/messaging';
+import { MessagingError } from '@/lib/messaging/adapter';
+import type { SendKind } from '@/lib/messaging/types';
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
@@ -343,77 +338,75 @@ export async function sendMessageToConversation(
     sendLanguage = resolved.language;
   }
 
+  // Resolve a template to the concrete content every provider can
+  // send (substituted body + header media). Providers with an
+  // approval-bound template concept (Meta) additionally receive the
+  // passthrough below and send the registered template; providers
+  // without one (the Phase 3 Baileys engine) send this resolved form.
+  const resolvedTemplateBody =
+    messageType === 'template'
+      ? templateContentText(
+          templateRow,
+          templateBodyParams(templateParams, templateMessageParams),
+          contentText
+        )
+      : null;
+  const resolvedTemplateMedia =
+    messageType === 'template'
+      ? templateHeaderMediaUrl(templateRow, templateMessageParams)
+      : null;
+
+  // The concrete kind handed to the adapter.
+  const adapterKind: SendKind =
+    messageType === 'interactive'
+      ? interactivePayload!.kind === 'buttons'
+        ? 'interactive_buttons'
+        : 'interactive_list'
+      : messageType === 'template'
+        ? resolvedTemplateMedia &&
+          (templateRow?.header_type === 'image' ||
+            templateRow?.header_type === 'video')
+          ? (templateRow!.header_type as SendKind)
+          : 'text'
+        : (messageType as SendKind);
+
+  const adapter = getMessagingAdapter(db);
+
   const attempt = async (phone: string): Promise<string> => {
-    if (messageType === 'template') {
-      const result = await sendTemplateMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
-        to: phone,
-        accountId,
-        templateName: templateName!,
-        language: sendLanguage,
-        template: templateRow ?? undefined,
-        messageParams: templateMessageParams ?? undefined,
-        params: templateParams || [],
-        contextMessageId,
-      });
-      return result.messageId;
-    }
-    if (isMediaKind) {
-      const result = await sendMediaMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
-        to: phone,
-        accountId,
-        kind: messageType as MediaKind,
-        link: mediaUrl!,
-        caption: contentText || undefined,
-        filename: filename || undefined,
-        contextMessageId,
-      });
-      return result.messageId;
-    }
-    if (messageType === 'interactive') {
-      const p = interactivePayload!;
-      if (p.kind === 'buttons') {
-        const result = await sendInteractiveButtons({
-          phoneNumberId: config.phone_number_id,
-          accessToken,
-          to: phone,
-          bodyText: p.body,
-          headerText: p.header || undefined,
-          footerText: p.footer || undefined,
-          buttons: p.buttons,
-          contextMessageId,
-        });
-        return result.messageId;
-      }
-      const result = await sendInteractiveList({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
-        to: phone,
-        bodyText: p.body,
-        buttonLabel: p.button_label,
-        headerText: p.header || undefined,
-        footerText: p.footer || undefined,
-        sections: p.sections,
-        contextMessageId,
-      });
-      return result.messageId;
-    }
-    const result = await sendTextMessage({
-      phoneNumberId: config.phone_number_id,
-      accessToken,
+    const result = await adapter.send({
+      accountId,
       to: phone,
-      text: contentText!,
-      contextMessageId,
+      kind: adapterKind,
+      text:
+        messageType === 'template'
+          ? resolvedTemplateBody
+          : messageType === 'interactive'
+            ? interactivePayload!.body
+            : (contentText ?? null),
+      mediaUrl:
+        messageType === 'template'
+          ? resolvedTemplateMedia
+          : (mediaUrl ?? null),
+      filename: filename ?? null,
+      interactive: messageType === 'interactive' ? interactivePayload : null,
+      contextMessageId: contextMessageId ?? null,
+      template:
+        messageType === 'template' && templateName
+          ? {
+              name: templateName,
+              language: sendLanguage,
+              params: templateParams || [],
+              messageParams: templateMessageParams ?? undefined,
+              row: templateRow,
+            }
+          : null,
     });
-    return result.messageId;
+    return result.providerMessageId;
   };
 
-  // Send via Meta — retry across phone-number variants if Meta rejects
-  // with "recipient not in allowed list"; persist a working variant
-  // back to the contact so the next send goes straight through.
+  // Send via the messaging engine — retry across phone-number variants
+  // if the engine rejects with a recipient error; persist a working
+  // variant back to the contact so the next send goes straight through.
   let waMessageId = '';
   let workingPhone = sendTarget;
   try {
@@ -429,13 +422,19 @@ export async function sendMessageToConversation(
         lastError = null;
         break;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (!isRecipientNotAllowedError(message)) {
+        // Typed (adapter) or string-matched (legacy Meta error)
+        // recipient rejections — either way the next variant may land.
+        if (
+          !(err instanceof MessagingError && err.code === 'recipient_not_found') &&
+          !isRecipientNotAllowedError(
+            err instanceof Error ? err.message : String(err)
+          )
+        ) {
           throw err;
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          `[send-message] variant "${variant}" rejected by the messaging engine, trying next…`
         );
       }
     }
@@ -473,11 +472,7 @@ export async function sendMessageToConversation(
     messageType === 'interactive'
       ? interactivePayload!.body
       : messageType === 'template'
-        ? templateContentText(
-            templateRow,
-            templateBodyParams(templateParams, templateMessageParams),
-            contentText
-          )
+        ? resolvedTemplateBody
         : (contentText ?? null);
 
   const { data: messageRecord, error: msgError } = await db
@@ -489,9 +484,7 @@ export async function sendMessageToConversation(
       content_type: messageType,
       content_text: persistedText,
       media_url:
-        messageType === 'template'
-          ? templateHeaderMediaUrl(templateRow, templateMessageParams)
-          : mediaUrl || null,
+        messageType === 'template' ? resolvedTemplateMedia : mediaUrl || null,
       template_name: templateName || null,
       interactive_payload:
         messageType === 'interactive' ? interactivePayload : null,

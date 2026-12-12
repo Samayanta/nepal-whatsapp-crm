@@ -12,6 +12,7 @@
 // ============================================================
 
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
+import type { MessageTemplate } from '@/types';
 
 /**
  * Lifecycle of the provider connection, surfaced to admins
@@ -66,6 +67,26 @@ export type SendKind =
   | 'interactive_list';
 
 /**
+ * Template passthrough for providers with an approval-bound template
+ * concept (Meta Cloud API). The send core ALWAYS resolves the template
+ * to concrete `kind` + `text` + `mediaUrl` first — that is what every
+ * provider without a template registry (Baileys) sends. A provider that
+ * DOES understand templates uses this field to send the approved
+ * template instead of the resolved content, preserving its semantics
+ * (e.g. business-initiated sends outside the customer-service window).
+ */
+export interface TemplatePassthrough {
+  name: string;
+  language: string;
+  /** Legacy positional body params (used when messageParams.body unset). */
+  params?: string[] | null;
+  /** Structured template params (header/body/buttons). */
+  messageParams?: unknown;
+  /** The local template row (components, header), when one exists. */
+  row: MessageTemplate | null;
+}
+
+/**
  * An outbound send request.
  *
  * `to` is a digits-only phone number OR an opaque id the provider
@@ -95,6 +116,12 @@ export interface SendRequest {
   interactive?: InteractiveMessagePayload | null;
   /** Provider message id of the message being quoted/replied to. */
   contextMessageId?: string | null;
+  /**
+   * Present only when the send originated as a template request —
+   * see TemplatePassthrough. Meta uses it; Baileys ignores it and
+   * sends the already-resolved kind/text/mediaUrl.
+   */
+  template?: TemplatePassthrough | null;
 }
 
 export interface SendResult {
