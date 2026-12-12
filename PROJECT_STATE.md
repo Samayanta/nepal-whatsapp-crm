@@ -6,7 +6,7 @@
 
 ## Current phase
 
-**PHASE 0 — COMPLETE** (session 1, 2026-12-12). Next: **PHASE 1 — Architecture & implementation plan.**
+**PHASE 1 — COMPLETE** (session 2, 2026-12-12). Next: **PHASE 2 — Meta decoupling (adapter seam)**, TASKS.md P2-01…P2-12.
 
 ## Repository facts
 
@@ -14,6 +14,22 @@
 - Upstream HEAD imported: `a0b36ad` (main), version 0.8.0 (changelog 0.8.1 dated 2026-07-10)
 - Our repo: `Samayanta/nepal-whatsapp-crm` (private) — local path `/home/z/my-project/nepal-whatsapp-crm`
 - Remotes: `origin` = our private repo (push), `upstream` = ArnasDon/wacrm (fetch only, NEVER push)
+
+## Completed (Phase 1 — session 2)
+
+- docs/MESSAGING_ARCHITECTURE.md written and approved for implementation:
+  adapter interface (no sendTemplate — templates resolve pre-adapter),
+  normalized inbound events, worker topology (second entrypoint of the same
+  package, D-018), DB-backed encrypted Baileys AuthState (D-019), media via
+  storage refs with no public URLs (D-020), whatsapp_connection_state model
+  (D-021), Meta feature fate table, file-level Phase 2/3/4 work lists,
+  test strategy, risk register.
+- Key re-sequencing decision D-017: decouple Meta behind the adapter first;
+  delete Meta at Phase 3 exit after Baileys is proven (grep gates).
+- Baileys candidate pin verified on npm registry: 7.2.1 (MIT).
+- TASKS.md Phase 2/3 re-sequenced accordingly; DECISIONS D-017…D-021 added.
+- No application code changed in Phase 1 (planning phase) — baseline
+  verification from session 1 still stands.
 
 ## Completed (Phase 0)
 
@@ -40,8 +56,10 @@
 - **GitHub token exposure** — the token was pasted in chat; owner must rotate it after this session. Next session needs a fresh token to push.
 - **Docker absent in sandbox** — deployment tests (TEST F) must run on a real VPS or a Docker-enabled environment in Phase 6.
 - **Real WhatsApp account** — TEST G (real-device acceptance) is PENDING until one is available (policy D-012; do not fabricate).
-- None of these block Phase 1.
+- None of these block Phase 2.
 
 ## Next action
 
-Start **PHASE 1** per TASKS.md P1-01…P1-09 and HANDOFF.md "Session 2 instructions".
+Start **PHASE 2** per TASKS.md P2-01…P2-12 and HANDOFF.md "Session 3 instructions".
+First task: P2-01 — create `src/lib/messaging/{types,adapter,worker-client}.ts`
+(+ NoopAdapter) with unit tests, per MESSAGING_ARCHITECTURE.md §4–§5.

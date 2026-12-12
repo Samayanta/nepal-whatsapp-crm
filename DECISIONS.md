@@ -136,3 +136,46 @@ shipped as real.
 ## D-016 Branding configurability
 - Product name, locale defaults (Nepal-ready), and theming must be config/env
   driven so the vendor can white-label each customer install without code edits.
+
+## D-017 Meta removal sequencing (Phase 1, session 2) — supersedes literal phase order
+- Pure "delete Meta first, build Baileys later" would ship a message-less CRM
+  for all of Phase 3. Approved instead: **decouple first, delete after the
+  replacement is proven** (docs/MESSAGING_ARCHITECTURE.md §14).
+  Phase 2 = adapter seam + verbatim inbound-pipeline extraction + removal of
+  features that cannot survive on any transport (template lifecycle, WABA,
+  registration) while Meta keeps working behind a temporary MetaAdapter.
+  Phase 3 = Baileys engine proven behind the same interface; **Phase 3 exit =
+  Meta deletion** with grep gates proving zero references
+  (`graph.facebook.com`, `META_`, `waba`, webhook route).
+- End state is identical to the mandate (no Meta requirement); every commit
+  keeps a working CRM. This decision does not weaken D-003.
+
+## D-018 Worker is a second entrypoint of the same npm package (Phase 1)
+- No workspace split: `worker/src/**` imports shared code from
+  `src/lib/messaging/**` directly; `npm run worker` runs it
+  (Node ≥22 strip-types pattern, like upstream's reencrypt script).
+  One lockfile, one vitest/lint/tsc scope. Baileys is a normal dependency
+  that no `src/app/**` file may import (lint-enforced in Phase 3).
+
+## D-019 Baileys session storage is DB-backed and encrypted (Phase 1)
+- New `whatsapp_session_keys` table (migration 070): Baileys AuthState
+  (creds + keys) stored AES-256-GCM with the existing keyring
+  (encryption.ts unchanged; `secrets:reencrypt` keeps working). pg_dump
+  backups then cover the WhatsApp session — one backup/restore path, nothing
+  on disk, nothing in Git.
+
+## D-020 Media flow uses storage refs, never public URLs (Phase 1)
+- Outbound: composer uploads to the `chat-media` bucket (existing
+  account-scoped RLS path) → send core parses `/api/media/...` with the
+  existing pure `parseMediaObject` into `{bucket, path}` → worker fetches
+  bytes via service client → Baileys sends bytes. Removes today's
+  public-URL requirement for Meta entirely — privacy win.
+- Inbound: worker decrypts media → uploads to the same bucket
+  (`inbound/` subfolder) → thread renders via the existing RLS-gated proxy.
+
+## D-021 Connection state replaces whatsapp_config (Phase 1)
+- `whatsapp_connection_state` (migration 070, worker is sole writer via
+  service role, RLS read for members) + `whatsapp_config` dropped at
+  Phase 3 exit (migration 071). Full design: MESSAGING_ARCHITECTURE.md §9.
+- Baileys candidate pin for Phase 3 review: **7.2.1** (current npm stable,
+  MIT — verified on registry 2026-12-12).

@@ -14,29 +14,46 @@ project memory files and the code disagree, trust the code, fix the files.
 5. If a GitHub push is needed: owner provides a FRESH token (old one was exposed in chat — DECISIONS D-013); `export GH_TOKEN=...` and use the credential-helper pattern, never store it in files
 6. Resume the exact unfinished task — never restart completed work
 
-## Session 2 instructions — PHASE 1: Architecture & implementation plan
+## Session 3 instructions — PHASE 2: Meta decoupling (adapter seam)
 
-Goal: turn the Phase 0 audit into a concrete, reviewed implementation plan and
-commit it. Tasks P1-01…P1-09 in TASKS.md.
+Goal: TASKS.md P2-01…P2-12. **Read docs/MESSAGING_ARCHITECTURE.md fully first** —
+it is the implementation contract for this phase (§4 module map, §5 interface,
+§6 events, §14 sequencing, §15 file-level work list). DECISIONS D-017…D-021
+explain why the phase is ordered this way.
 
-Key inputs (read these files first):
-- docs/PHASE0_BASELINE_AUDIT.md §5 (Meta dependency inventory = removal map)
-- docs/PHASE0_BASELINE_AUDIT.md §10 (transformation seams and risks)
-- src/lib/whatsapp/send-message.ts — the outbound seam: `sendMessageToConversation` validates params then calls Meta; Phase 2/3 replaces the Meta call with `MessagingAdapter.send*`
-- src/app/api/whatsapp/webhook/route.ts — the inbound seam: `processMessage`, `handleStatusUpdate`, `handleReaction`, `findOrCreateContact`, `findOrCreateConversation`, `parseMessageContent` (1,475 lines) — Phase 2/4 extracts these into a provider-agnostic `src/lib/messaging/inbound/` library the Baileys worker can call
-- src/lib/auth/roles.ts — role model owner/admin/agent/viewer (no rework needed)
-- supabase/migrations/015/067 — whatsapp_config Meta fields to retire
-- src/lib/whatsapp/encryption.ts — AES-256-GCM + keyring; reuse for Baileys session creds
-- upstream AGENTS.md: Next.js 16 has breaking changes — read node_modules/next/dist/docs/ before writing app code
+Execution order (each step keeps lint/typecheck/vitest/build green):
+1. P2-01 `src/lib/messaging/types.ts` + `adapter.ts` + `worker-client.ts`
+   (NoopAdapter: every send → typed `not_paired` MessagingError) + unit tests.
+2. P2-02 Extract the inbound pipeline VERBATIM from
+   `src/app/api/whatsapp/webhook/route.ts` into
+   `src/lib/messaging/inbound/{identity,contact,message,status,reaction}.ts`
+   — copy the functions + their behavior; move/adapt the existing webhook
+   tests (`rg -l "webhook" src/lib/whatsapp/*.test.ts` and the route test).
+3. P2-03 Webhook route becomes: Meta payload → normalized events → pipeline.
+4. P2-04 Send core: in `src/lib/whatsapp/send-message.ts` replace the
+   `attempt()` Meta calls with a `MessagingAdapter.send()` call; templates
+   resolve to text/media BEFORE the adapter (use templateContentText +
+   header media); keep phone-variant retry; add a temporary MetaAdapter
+   implementing MessagingAdapter around meta-api (deleted in Phase 3).
+5. P2-05 Migration 070 (`supabase/migrations/070_messaging_connection_state.sql`):
+   whatsapp_connection_state + whatsapp_session_keys + RLS (design §8–§9).
+6. P2-06/P2-07 Remove transport-dead features (§13 REMOVE rows) and reconfigure
+   config/health routes to connection state.
+7. P2-08 Rewire automations/meta-send.ts + broadcast-core.ts through the adapter.
+8. P2-09/P2-10 env + i18n + docs cleanup.
+9. P2-11 Run all gates; record in TEST_RESULTS.md (note the expected test-count
+   drop from deleted Meta-only suites).
+10. P2-12 Commit `feat(phase-2): messaging adapter seam + inbound pipeline extraction`;
+    push; update PROJECT_STATE.md + this file.
 
-Phase 1 deliverables:
-1. docs/MESSAGING_ARCHITECTURE.md — adapter interface, worker topology (D-005), event flow diagrams, session/credential storage design (D-006), media path, DB model for connection state, fate of each Meta feature (D-009 table)
-2. Decide self-hosted Supabase vs plain Postgres (D-008 open point) — weigh: realtime inbox, storage buckets, auth emails, RLS RPCs
-3. Update TASKS.md Phase 2/3 items into a concrete file-level work list
-4. Commit as `docs(phase-1): messaging architecture and implementation plan`
-
-Phase 1 done-means: any engineer (or agent session) can execute Phase 2/3/4
-from the documents alone, without re-deriving decisions.
+Watch out:
+- Upstream AGENTS.md: Next.js 16 conventions — read bundled docs before
+  writing app code.
+- Keep `whatsapp_config` reading in MetaAdapter until Phase 3 (it still owns
+  the live transport). The new connection-state table is written by the
+  worker only — Phase 2 leaves it unused-but-created (schema ready for 071).
+- Do NOT delete the webhook route in Phase 2 (it stays live per D-017).
+- Tests: vitest only; no new framework.
 
 ## Session N general rules
 

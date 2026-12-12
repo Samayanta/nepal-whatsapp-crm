@@ -25,46 +25,47 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 
 ## PHASE 1 — Architecture & implementation plan
 
-- [ ] P1-01 Define MessagingAdapter provider interface (outbound: text/media; statuses; connection state)
-- [ ] P1-02 Define inbound event pipeline extraction plan (move webhook processing into lib/messaging, provider-agnostic)
-- [ ] P1-03 Decide worker↔app↔DB topology (worker as long-lived Node service in same compose network)
-- [ ] P1-04 Decide Baileys auth-state persistence (encrypted, where: DB vs volume) and key management (reuse AES-256-GCM ENCRYPTION_KEY)
-- [ ] P1-05 Decide session/connection-state DB model (replace whatsapp_config Meta fields)
-- [ ] P1-06 Decide fate of Meta-only features: template lifecycle, WABA pairing, phone registration (see audit §10.3)
-- [ ] P1-07 Decide media path: Baileys media download/upload ↔ Supabase storage buckets
-- [ ] P1-08 Draft MESSAGING_ARCHITECTURE.md with module map + data flow diagrams
-- [ ] P1-09 Commit Phase 1 plan; update PROJECT_STATE.md
+- [x] P1-01 MessagingAdapter interface designed (types + errors; no sendTemplate — templates resolve to text/media pre-adapter)
+- [x] P1-02 Inbound pipeline extraction plan: verbatim moves of webhook processMessage/status/reaction/contact/conversation into src/lib/messaging/inbound
+- [x] P1-03 Worker topology decided: long-lived Node service, second entrypoint of the SAME npm package (D-018); internal HTTP w/ WORKER_API_SECRET; worker owns cron pings
+- [x] P1-04 Session persistence decided: DB-backed encrypted AuthState in whatsapp_session_keys, existing AES-256-GCM keyring (D-019)
+- [x] P1-05 Connection-state model decided: whatsapp_connection_state table, worker sole writer (D-021); whatsapp_config dropped at Phase 3 exit (migration 071)
+- [x] P1-06 Meta feature fate table finalized (architecture §13); 24h window removed as enforcement
+- [x] P1-07 Media path decided: storage refs {bucket,path} both ways, no public URLs ever (D-020)
+- [x] P1-08 docs/MESSAGING_ARCHITECTURE.md written (module map, data flow, work lists, test strategy, risks)
+- [x] P1-09 Commit Phase 1; DECISIONS D-017…D-021 added; TASKS re-sequenced (D-017)
 
-## PHASE 2 — Meta integration removal
+## PHASE 2 — Meta decoupling (adapter seam; Meta keeps working — D-017)
 
-- [ ] P2-01 Remove env vars META_APP_SECRET / META_APP_ID / META_API_VERSION / WHATSAPP_TEMPLATES_DRY_RUN from .env.example + code
-- [ ] P2-02 Delete /api/whatsapp/webhook (GET verify + POST) and webhook-signature/verify-token libs
-- [ ] P2-03 Delete meta-api.ts and all its call sites (send/media/template/registration/health)
-- [ ] P2-04 Remove /api/whatsapp/config + verify-registration + whatsapp-config.tsx UI
-- [ ] P2-05 Remove template lifecycle machinery (submit/sync/status routes, template-manager Meta parts, meta_template_id)
-- [ ] P2-06 Rework broadcasts to local templates (no Meta approval) keeping throttling
-- [ ] P2-07 Remove WABA pairing, phone registration, phone-health
-- [ ] P2-08 Remove /api/whatsapp/media/[mediaId] Meta download proxy (replace in Phase 3/4 with worker-backed media)
-- [ ] P2-09 Clean automations/meta-send.ts, engine-send.ts Meta specifics
-- [ ] P2-10 Purge i18n strings for removed features (en/es/pt/ko) and dead exports
-- [ ] P2-11 Purge Meta-specific docs (multi-waba.md, troubleshooting Meta parts)
-- [ ] P2-12 Full green: lint / typecheck / vitest / build after removal
-- [ ] P2-13 Commit Phase 2; update PROJECT_STATE.md
+- [ ] P2-01 Add src/lib/messaging/{types,adapter,worker-client}.ts + NoopAdapter + unit tests
+- [ ] P2-02 Extract inbound pipeline verbatim from webhook route into src/lib/messaging/inbound/{identity,contact,message,status,reaction}.ts (tests follow)
+- [ ] P2-03 Webhook route shrinks to Meta-translate + pipeline call
+- [ ] P2-04 Send core (send-message.ts) rewired through MessagingAdapter; template sends resolved to text/media before the adapter
+- [ ] P2-05 Migration 070: whatsapp_connection_state + whatsapp_session_keys + RLS
+- [ ] P2-06 Remove transport-dead features: templates submit/sync/[id] routes + template-manager Meta wiring + waba-pairing + phone registration/health + config verify-registration
+- [ ] P2-07 Reconfigure /api/whatsapp/config + health routes to connection state; settings/whatsapp-config.tsx marked for Phase 3 UI replacement (shows disconnected state)
+- [ ] P2-08 automations/meta-send.ts + engine-send.ts + broadcast-core.ts through the adapter; throttling kept
+- [ ] P2-09 .env.example: remove META_APP_ID, META_API_VERSION, WHATSAPP_TEMPLATES_DRY_RUN (META_APP_SECRET retained until Phase 3 exit)
+- [ ] P2-10 i18n purge of removed strings (en/es/pt/ko); docs cleanup (multi-waba.md removed)
+- [ ] P2-11 Gate: lint/typecheck/vitest/build all green; behavior identical for existing features
+- [ ] P2-12 Commit Phase 2; update PROJECT_STATE.md + HANDOFF.md
 
-## PHASE 3 — Baileys WhatsApp engine
+## PHASE 3 — Baileys engine + Meta deletion (D-017: deletion is the exit gate)
 
-- [ ] P3-01 Pin @whiskeysockets/baileys stable npm version; read its release notes/migration docs
-- [ ] P3-02 Implement provider-independent MessagingAdapter interface
-- [ ] P3-03 Implement BaileysAdapter: makeWASocket, QR pairing, QR refresh, connection close/reconnect with backoff
-- [ ] P3-04 Session persistence (encrypted auth state; multi-file or DB-backed auth state store)
-- [ ] P3-05 Restart recovery + graceful shutdown + structured logging (pino or console JSON)
-- [ ] P3-06 Logout + session reset + connection diagnostics (state visible to admins)
-- [ ] P3-07 Inbound: messages, reactions, statuses (sent/delivered/read), media download, contact upsert
-- [ ] P3-08 Outbound: text/image/document/audio/video with idempotency keys + dedup + retry/backoff
-- [ ] P3-09 Group conversation support (where available); contact/chat sync (best-effort, no full history guarantees)
-- [ ] P3-10 Worker HTTP API (internal, token-authed): status, QR, send, logout, reset
-- [ ] P3-11 Unit tests for adapter with mocked socket; integration tests for event mapping
-- [ ] P3-12 Commit Phase 3; update PROJECT_STATE.md
+- [ ] P3-01 Pin @whiskeysockets/baileys (candidate 7.2.1); read release notes/migration docs; add `qrcode` for server-side QR data-URL
+- [ ] P3-02 Worker skeleton: entrypoint, env, service client, internal HTTP server (/status /pair /logout /reset /send /reaction), WORKER_API_SECRET, npm run worker script
+- [ ] P3-03 Baileys socket lifecycle: connect, QR issue/refresh, backoff reconnect 1s→60s, logged-out terminal state, restart recovery
+- [ ] P3-04 DB-backed encrypted AuthState (whatsapp_session_keys) + logout/reset semantics
+- [ ] P3-05 Event mapping: messages.upsert/update/reaction, connection.update, chats/contacts.upsert, optional capped messaging-history
+- [ ] P3-06 Inbound media: decrypt → chat-media bucket (inbound/ subfolder) → proxy URL; outbound media: storage ref → bytes → send
+- [ ] P3-07 Sends: text/image/video/document/audio/interactive (buttons+list)/reaction; quote/reply; typed errors; idempotency + dedup + retry
+- [ ] P3-08 Groups as threads (g.us contact model); structured JSON logs; diagnostics ring buffer; graceful shutdown; scheduler pings cron routes
+- [ ] P3-09 Unit tests (fake socket fixtures) + worker integration tests + contract tests (shared types)
+- [ ] P3-10 QR pairing UI (/settings/whatsapp): scan screen, status card, logout/reset actions, admin-gated
+- [ ] P3-11 Swap worker-client from MetaAdapter to worker HTTP; delete MetaAdapter + meta-api + webhook route + webhook-signature/verify-token + Meta docs/env remnants
+- [ ] P3-12 Migration 071: drop whatsapp_config + message_templates Meta columns
+- [ ] P3-13 Grep gate: zero Meta references (graph.facebook.com, META_, waba, verify_token, webhook verify) + gates green + fresh-install path verified
+- [ ] P3-14 Commit Phase 3; update PROJECT_STATE.md + HANDOFF.md
 
 ## PHASE 4 — CRM integration
 
