@@ -259,10 +259,13 @@ status card, dashboard health chip, `whatsapp/health` route (rewritten),
 send-path guard (fail fast with `not_paired`/`not_connected` before calling
 the worker). RLS: readable by account members, writable by service role only.
 
-`whatsapp_config` is retired in `migration 071` (Phase 3 end, after Baileys is
+`whatsapp_config` is retired in `migration 072` (Phase 3 end, after Baileys is
 proven): drop table. For fresh commercial installs this is a clean path; the
 transformation repo has no production users yet (single-tenant deployments
-start at release), so no data-migration burden exists.
+start at release), so no data-migration burden exists. (Migration 071
+extends the `redeem_invitation` account-guard to the new tables — enforced by
+`src/lib/auth/redeem-invitation-migration.test.ts`; when 072 drops
+`whatsapp_config` that function must be re-issued with its line removed.)
 
 ## 10. Media pipeline
 

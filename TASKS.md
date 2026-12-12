@@ -37,11 +37,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 
 ## PHASE 2 — Meta decoupling (adapter seam; Meta keeps working — D-017)
 
-- [ ] P2-01 Add src/lib/messaging/{types,adapter,worker-client}.ts + NoopAdapter + unit tests
+- [x] P2-01 Add src/lib/messaging/{types,adapter,worker-client}.ts + NoopAdapter + unit tests (13 tests; typed MessagingError codes; internal media URLs)
 - [ ] P2-02 Extract inbound pipeline verbatim from webhook route into src/lib/messaging/inbound/{identity,contact,message,status,reaction}.ts (tests follow)
 - [ ] P2-03 Webhook route shrinks to Meta-translate + pipeline call
 - [ ] P2-04 Send core (send-message.ts) rewired through MessagingAdapter; template sends resolved to text/media before the adapter
-- [ ] P2-05 Migration 070: whatsapp_connection_state + whatsapp_session_keys + RLS
+- [x] P2-05 Migration 070: whatsapp_connection_state + whatsapp_session_keys + RLS; migration 071: redeem_invitation guard extended (caught by the repo's own migration-integrity test)
 - [ ] P2-06 Remove transport-dead features: templates submit/sync/[id] routes + template-manager Meta wiring + waba-pairing + phone registration/health + config verify-registration
 - [ ] P2-07 Reconfigure /api/whatsapp/config + health routes to connection state; settings/whatsapp-config.tsx marked for Phase 3 UI replacement (shows disconnected state)
 - [ ] P2-08 automations/meta-send.ts + engine-send.ts + broadcast-core.ts through the adapter; throttling kept
@@ -63,7 +63,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 - [ ] P3-09 Unit tests (fake socket fixtures) + worker integration tests + contract tests (shared types)
 - [ ] P3-10 QR pairing UI (/settings/whatsapp): scan screen, status card, logout/reset actions, admin-gated
 - [ ] P3-11 Swap worker-client from MetaAdapter to worker HTTP; delete MetaAdapter + meta-api + webhook route + webhook-signature/verify-token + Meta docs/env remnants
-- [ ] P3-12 Migration 071: drop whatsapp_config + message_templates Meta columns
+- [ ] P3-12 Migration 072: drop whatsapp_config (re-issue redeem_invitation WITHOUT its whatsapp_config line — see 071) + drop message_templates Meta columns
 - [ ] P3-13 Grep gate: zero Meta references (graph.facebook.com, META_, waba, verify_token, webhook verify) + gates green + fresh-install path verified
 - [ ] P3-14 Commit Phase 3; update PROJECT_STATE.md + HANDOFF.md
 

@@ -37,6 +37,25 @@ to be added in Phase 7 (TASKS P7-08).
 Baseline conclusion: the application is fully green at import; any failure
 after a transformation phase is caused by that phase, not upstream.
 
+## Session 2 — Phase 1 + Phase 2 start (2026-12-12)
+
+Environment: same sandbox, Node v24.23.0, npm 11.21.3. No application
+behavior change; Phase 2 adds the standalone messaging module (P2-01)
+and DB migrations 070/071 (P2-05).
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npm run typecheck` | PASS | clean after fixes (param signatures, type import) |
+| 2 | `npx vitest run src/lib/messaging` | PASS | 13/13 new tests (noop-adapter, worker-client incl. timeout semantics) |
+| 3 | `npx prettier --check src/lib/messaging` | PASS | |
+| 4 | `npm run lint` | PASS | 0 errors, 45 warnings (39 upstream + 6 new from messaging tests — none blocking) |
+| 5 | `npm test` (full) | PASS | 182 files, **2009/2009** (was 180/1996; +2 files, +13 tests) |
+| 6 | `npm run build` | PASS | exit 0 |
+| 7 | `npm test` after migration 071 | PASS | migration-integrity test first FAILED on 070 (new tables missing from `redeem_invitation` guard), then PASSED after 071 extended the guard — the repo's own integrity net working as designed |
+
+Session 2 commits: `docs(phase-1)` (architecture), `feat(phase-2)` (messaging
+module), plus migrations 070/071 committed with the close-out.
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

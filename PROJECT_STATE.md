@@ -6,7 +6,9 @@
 
 ## Current phase
 
-**PHASE 1 — COMPLETE** (session 2, 2026-12-12). Next: **PHASE 2 — Meta decoupling (adapter seam)**, TASKS.md P2-01…P2-12.
+**PHASE 2 — IN PROGRESS** (started session 2, 2026-12-12). Done: P2-01
+(messaging module + 13 tests), P2-05 (migrations 070 + 071). Next: **P2-02 —
+inbound pipeline extraction** per HANDOFF.md "Session 4 instructions".
 
 ## Repository facts
 
