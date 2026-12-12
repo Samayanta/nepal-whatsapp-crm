@@ -557,7 +557,10 @@ async function parseMessageContent(
         return {
           ...empty,
           contentText: message.image.caption || null,
-          mediaUrl: await verifyAndBuildUrl(message.image.id),
+          // A worker-provided url is already durable storage — no
+          // provider verification, no mirror step.
+          mediaUrl:
+            message.image.url ?? (await verifyAndBuildUrl(message.image.id)),
           mediaType: message.image.mime_type,
         };
       }
@@ -568,7 +571,8 @@ async function parseMessageContent(
         return {
           ...empty,
           contentText: message.video.caption || null,
-          mediaUrl: await verifyAndBuildUrl(message.video.id),
+          mediaUrl:
+            message.video.url ?? (await verifyAndBuildUrl(message.video.id)),
           mediaType: message.video.mime_type,
         };
       }
@@ -583,10 +587,12 @@ async function parseMessageContent(
           // The sender's own filename becomes the mirrored object's
           // name, so saving the attachment yields `invoice.pdf` even
           // when a caption displaced the filename in content_text.
-          mediaUrl: await verifyAndBuildUrl(
-            message.document.id,
-            message.document.filename
-          ),
+          mediaUrl:
+            message.document.url ??
+            (await verifyAndBuildUrl(
+              message.document.id,
+              message.document.filename
+            )),
           mediaType: message.document.mime_type,
         };
       }
@@ -596,7 +602,8 @@ async function parseMessageContent(
       if (message.audio?.id) {
         return {
           ...empty,
-          mediaUrl: await verifyAndBuildUrl(message.audio.id),
+          mediaUrl:
+            message.audio.url ?? (await verifyAndBuildUrl(message.audio.id)),
           mediaType: message.audio.mime_type,
         };
       }
@@ -609,7 +616,8 @@ async function parseMessageContent(
       if (message.sticker?.id) {
         return {
           ...empty,
-          mediaUrl: await verifyAndBuildUrl(message.sticker.id),
+          mediaUrl:
+            message.sticker.url ?? (await verifyAndBuildUrl(message.sticker.id)),
           mediaType: message.sticker.mime_type,
         };
       }

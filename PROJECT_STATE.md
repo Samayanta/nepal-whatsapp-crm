@@ -6,7 +6,7 @@
 
 ## Current phase
 
-**PHASE 2 — COMPLETE (12 of 12 tasks), 2026-12-12.** Sessions 2–3
+**PHASE 3 — IN PROGRESS (5.5 of 14 tasks), session 5.** Sessions 2–3
 built the adapter seam (P2-01…P2-05); session 5 finished the phase:
 P2-06 (transport-dead feature removal — template lifecycle, WABA
 pairing, registration, phone health; templates are now LOCAL content
@@ -15,8 +15,16 @@ health read whatsapp_connection_state, mirror_inbound_media is the
 only setting saved), P2-08 (ALL engine send paths — automations,
 flows, broadcasts, public-API broadcast core — flow through
 getMessagingAdapter), P2-09/P2-10 (env + i18n + docs purge).
-All gates green. **Next: PHASE 3 — Baileys engine + Meta deletion**
-per TASKS.md P3-01…P3-14 and HANDOFF.md "Session 6 instructions".
+All Phase 2 gates green; pushed as `14cf9d6`. Phase 3 session 5 landed
+the worker core: pinned baileys@7.2.1 + qrcode, worker/ (second
+entrypoint via node --experimental-strip-types + alias loader), DB-backed
+encrypted AuthState, engine lifecycle (QR/backoff/terminal states),
+connection-state writer, event→pipeline mapper (groups, media,
+reactions, receipts), send adapter with dedup, internal HTTP API,
+scheduler, graceful shutdown. Gates green (tsc clean, 171 files
+1905/1905, lint 0 errors, build exit 0). **Next: PHASE 3 remainder**
+per HANDOFF.md "Session 7 instructions" — send quote/reply wiring,
+fake-socket integration tests, QR UI, Meta deletion (P3-10…P3-13).
 
 Milestone: every WhatsApp send in the product (composer, automations,
 flows, broadcasts, public API, MCP) now goes through the

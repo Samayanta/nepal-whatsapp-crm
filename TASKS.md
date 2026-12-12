@@ -52,15 +52,15 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 
 ## PHASE 3 — Baileys engine + Meta deletion (D-017: deletion is the exit gate)
 
-- [ ] P3-01 Pin @whiskeysockets/baileys (candidate 7.2.1); read release notes/migration docs; add `qrcode` for server-side QR data-URL
-- [ ] P3-02 Worker skeleton: entrypoint, env, service client, internal HTTP server (/status /pair /logout /reset /send /reaction), WORKER_API_SECRET, npm run worker script
-- [ ] P3-03 Baileys socket lifecycle: connect, QR issue/refresh, backoff reconnect 1s→60s, logged-out terminal state, restart recovery
-- [ ] P3-04 DB-backed encrypted AuthState (whatsapp_session_keys) + logout/reset semantics
-- [ ] P3-05 Event mapping: messages.upsert/update/reaction, connection.update, chats/contacts.upsert, optional capped messaging-history
-- [ ] P3-06 Inbound media: decrypt → chat-media bucket (inbound/ subfolder) → proxy URL; outbound media: storage ref → bytes → send
-- [ ] P3-07 Sends: text/image/video/document/audio/interactive (buttons+list)/reaction; quote/reply; typed errors; idempotency + dedup + retry
-- [ ] P3-08 Groups as threads (g.us contact model); structured JSON logs; diagnostics ring buffer; graceful shutdown; scheduler pings cron routes
-- [ ] P3-09 Unit tests (fake socket fixtures) + worker integration tests + contract tests (shared types)
+- [x] P3-01 Pin @whiskeysockets/baileys (candidate 7.2.1); read release notes/migration docs; add `qrcode` for server-side QR data-URL (7.2.1 = current npm latest, MIT; APIs read from shipped .d.ts: SignalKeyStore, DisconnectReason codes, replyButtons/list content)
+- [x] P3-02 Worker skeleton: entrypoint, env, service client, internal HTTP server (/status /pair /logout /reset /send /reaction), WORKER_API_SECRET, npm run worker script (worker/alias-loader.mjs resolves @/ aliases under node --experimental-strip-types)
+- [x] P3-03 Baileys socket lifecycle: connect, QR issue/refresh, backoff reconnect 1s→60s, logged-out terminal state, restart recovery (engine: terminal codes loggedOut/replaced/mismatch/forbidden vs backoff; creds.update persisted immediately)
+- [x] P3-04 DB-backed encrypted AuthState (whatsapp_session_keys) + logout/reset semantics (DbAuthStore implements SignalKeyStore over encrypted rows; tagged-base64 envelope round-trip tested)
+- [~] P3-05 Event mapping: messages.upsert/update/reaction, connection.update, chats/contacts.upsert, optional capped messaging-history (mapper + binding done for text/media/location/reactions/receipts/interactive + groups; capped history NOT started)
+- [x] P3-06 Inbound media: decrypt → chat-media bucket (inbound/ subfolder) → proxy URL; outbound media: storage ref → bytes → send (reuses mirrorInboundMedia path conventions + pinnedFetch for legacy URLs; inbound envelope gained `url` field)
+- [~] P3-07 Sends: text/image/video/document/audio/interactive (buttons+list)/reaction; quote/reply; typed errors; idempotency + dedup + retry (BaileysSendAdapter done incl. 10s in-flight dedup; quote/reply contextMessageId NOT yet mapped to Baileys quoted option — NEXT SESSION)
+- [x] P3-08 Groups as threads (g.us contact model); structured JSON logs; diagnostics ring buffer; graceful shutdown; scheduler pings cron routes (wa-identity gained isGroupJid + resolveInboundIdentityFromJid; cleanBsuid accepts group jids; send target accepts them)
+- [~] P3-09 Unit tests (fake socket fixtures) + worker integration tests + contract tests (shared types) (13 pure-mapper tests green; fake-socket engine integration tests + server contract tests PENDING — next session)
 - [ ] P3-10 QR pairing UI (/settings/whatsapp): scan screen, status card, logout/reset actions, admin-gated
 - [ ] P3-11 Swap worker-client from MetaAdapter to worker HTTP; delete MetaAdapter + meta-api + webhook route + webhook-signature/verify-token + Meta docs/env remnants
 - [ ] P3-12 Migration 072: drop whatsapp_config (re-issue redeem_invitation WITHOUT its whatsapp_config line — see 071) + drop message_templates Meta columns

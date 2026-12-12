@@ -65,6 +65,55 @@ Transport-dead feature removal is complete. What changed:
   by the real QR screen in Phase 3 (P3-10). Template manager: no sync
   button, every row editable, single delete semantics.
 
+## Session 7 instructions — PHASE 3 continuation
+
+Session 5 (= conversation session 5) landed the worker CORE (worker/):
+engine lifecycle, DbAuthStore, event mapper, media, send adapter,
+HTTP server, scheduler, entrypoint (npm run worker). Remaining, in
+order:
+
+1. **Send quote/reply**: socket.ts send.ts — map SendRequest
+   .contextMessageId to Baileys sendMessage `quoted` (fetch the
+   original WAMessage from our messages table by message_id is NOT
+   possible — Baileys needs the full quoted WAMessage; simplest: keep
+   a small in-memory map of sent WAMessages (id→msg) on the send
+   adapter (they are recent by nature) and quoted from there; miss →
+   send unquoted). Update worker-core tests.
+2. **Engine integration tests** (P3-09): fake socket via a
+   makeWASocket seam — socket.ts calls makeWASocket directly today;
+   inject it as a constructor param (default real) so tests can drive
+   connection.update/qr/close sequences and assert state transitions
+   + statusWriter calls. Same pattern for server contract tests
+   (supertest-style against startWorkerServer with a fake deps).
+3. **QR UI** (P3-10): whatsapp-config.tsx — replace the interim
+   pairing card with a scan screen: POST /api/whatsapp/pair route
+   (new; admin-gated; calls getMessagingAdapter().startPairing),
+   render `qr` (qrcode npm pkg renders the data URL server-side in
+   the route; UI just shows <img>), poll /api/whatsapp/config until
+   state==='connected', logout/reset buttons. Then flip
+   MESSAGING_PROVIDER default to 'worker' in messaging/index.ts (env
+   override still wins).
+4. **Meta deletion** (P3-11/12/13): delete MetaAdapter,
+   meta-api.ts, webhook route + tests, webhook-signature/verify-token,
+   registration-from-inbound, mirror-inbound-media Meta CDN path,
+   media [mediaId] proxy, meta-error-explain, meta-version,
+   loadAccountMetaCredentials + AI typing indicator (no adapter
+   equivalent), META_APP_SECRET from .env.example. Migration 072: drop
+   whatsapp_config (re-issue redeem_invitation WITHOUT its line — 071
+   note) + message_templates Meta columns. Mirror setting moves to a
+   new column on whatsapp_connection_state? NO — decide: keep it
+   worker-env or add account_settings; simplest: add
+   `mirror_inbound_media` column to whatsapp_connection_state
+   (worker-written? No—admin-written via new route) — DISCUSS in
+   DECISIONS D-022 before 072. Grep gate: `grep -rn
+   "graph.facebook.com\|META_\|waba\|verify_token" src/` clean.
+5. Gates → commit `feat(phase-3)` → push → update files.
+
+Watch out: worker files must NOT be imported from src/app/** (lint
+guard still to add); baileys scripts were blocked by npm 11 (fine —
+suite passes); .env.example needs WORKER_API_SECRET/WORKER_PORT/
+WORKER_APP_URL/WORKER_ACCOUNT_ID/WORKER_DEBUG documented.
+
 ## Session 6 instructions — PHASE 3: Baileys engine + Meta deletion
 
 Goal: prove a Baileys-powered worker behind the same MessagingAdapter,

@@ -95,8 +95,13 @@ function cleanBsuid(value: string | undefined): string | null {
   if (!trimmed) return null
   // Refuse anything that doesn't look like a BSUID rather than storing
   // it — a bad value in `wa_user_id` becomes a permanent wrong contact
-  // key, and the phone fallback is still available.
-  return isBusinessScopedUserId(trimmed) ? trimmed : null
+  // key, and the phone fallback is still available. A group jid is the
+  // one non-BSUID value accepted: it is its own verified, opaque key
+  // (group threads, MESSAGING_ARCHITECTURE.md §11 — the worker sends
+  // the full jid, never a fragment).
+  if (isBusinessScopedUserId(trimmed)) return trimmed
+  if (isGroupJid(trimmed)) return trimmed
+  return null
 }
 
 /**
@@ -163,14 +168,25 @@ export function contactHandle(contact: {
 }
 
 export interface WaSendTarget {
-  /** The value to hand a `meta-api` sender as `to`. */
+  /** The value to hand a messaging adapter as `to`. */
   target: string
   /**
    * True when `target` is a phone number. Callers use it to decide
    * whether the trunk-prefix variant retry (`phoneVariants`) applies —
-   * a BSUID is opaque and has exactly one correct form.
+   * a BSUID or group jid is opaque and has exactly one correct form.
    */
   isPhone: boolean
+}
+
+/**
+ * A WhatsApp group thread address: `<digits-and-hyphens>@g.us`
+ * (MESSAGING_ARCHITECTURE.md §11 — groups become contacts keyed on
+ * the group jid, sends are addressed to the group jid).
+ */
+const GROUP_JID_PATTERN = /^[0-9][0-9-]*@g\.us$/
+
+export function isGroupJid(value: string | null | undefined): boolean {
+  return !!value && GROUP_JID_PATTERN.test(value.trim())
 }
 
 /**
@@ -195,5 +211,52 @@ export function resolveContactSendTarget(contact: {
     return { target: waUserId as string, isPhone: false }
   }
 
+  // Group threads (§11): the group jid is the address, opaque like a
+  // BSUID — no phone-variant retry.
+  if (isGroupJid(waUserId)) {
+    return { target: waUserId as string, isPhone: false }
+  }
+
   return null
+}
+
+/**
+ * Inbound identity from a WhatsApp Web jid (the worker's translator
+ * uses this; the Meta webhook keeps `resolveInboundIdentity`).
+ *
+ *   user jid  '15551234567@s.whatsapp.net' → identity keyed on phone
+ *   group jid '120363…@g.us'               → identity keyed on the
+ *                                            group jid (contact =
+ *                                            the group thread, §11)
+ *
+ * Pure; group jids bypass `cleanBsuid` deliberately — they are a
+ * different, jid-verified kind of opaque id.
+ */
+export function resolveInboundIdentityFromJid(args: {
+  jid: string
+  /** Group sender (participant), when the message came via a group. */
+  participant?: string | null
+  /** Display name (profile name or group subject), when known. */
+  name?: string | null
+}): WaIdentity {
+  const jid = args.jid.trim()
+  if (isGroupJid(jid)) {
+    return {
+      phone: '',
+      waUserId: jid,
+      waParentUserId: null,
+      waUsername: null,
+      name: args.name?.trim() ?? '',
+    }
+  }
+  // User jid local part is the phone number in E.164-without-plus form.
+  const local = jid.split('@')[0]
+  const digits = local.split(':')[0].replace(/\D/g, '')
+  return {
+    phone: normalizePhone(digits),
+    waUserId: null,
+    waParentUserId: null,
+    waUsername: null,
+    name: args.name?.trim() ?? '',
+  }
 }

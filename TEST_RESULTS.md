@@ -98,6 +98,17 @@ Key behavioral verifications:
   seam with existing harnesses; no meta-api mocks were needed beyond
   the ones the send-route tests already used.
 
+## Session 6 (continued) — Phase 3 worker core (2026-12-12, same session)
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npx tsc --noEmit` | PASS | after worker landed + fixes (2 rounds) |
+| 2 | `npx vitest run worker/src/worker-core.test.ts` | PASS | 13/13 pure-mapper units (serialization round-trip, backoff bounds, text/group/image/interactive/reaction mapping, receipts) |
+| 3 | `npm test` (full) | PASS | 171 files, **1905/1905** (+13 worker) |
+| 4 | `npm run lint` | PASS | 0 errors (46 warnings — pre-existing set) |
+| 5 | `npm run build` | PASS | exit 0 (worker included in typecheck scope) |
+| 6 | `npm run worker` (boot smoke) | NOT RUN | entrypoint wired but not booted in this session — no Supabase in sandbox; next session boots it against the dev stack or a fake-deps harness |
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

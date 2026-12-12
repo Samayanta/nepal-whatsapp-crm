@@ -40,16 +40,30 @@ export interface WhatsAppMessage {
   timestamp: string;
   type: string;
   text?: { body: string };
-  image?: { id: string; mime_type: string; caption?: string };
-  video?: { id: string; mime_type: string; caption?: string };
+  /**
+   * `url` (all media shapes): an ALREADY-RESOLVED, durable media URL —
+   * set by the Baileys worker, which downloads, decrypts and stores
+   * inbound media itself before calling the pipeline. When present the
+   * pipeline uses it verbatim and skips provider media verification
+   * and the mirror step (the bytes are already in the bucket). The Meta
+   * webhook never sets it.
+   */
+  image?: { id: string; mime_type: string; caption?: string; url?: string };
+  video?: {
+    id: string;
+    mime_type: string;
+    caption?: string;
+    url?: string;
+  };
   document?: {
     id: string;
     mime_type: string;
     filename?: string;
     caption?: string;
+    url?: string;
   };
-  audio?: { id: string; mime_type: string };
-  sticker?: { id: string; mime_type: string };
+  audio?: { id: string; mime_type: string; url?: string };
+  sticker?: { id: string; mime_type: string; url?: string };
   location?: {
     latitude: number;
     longitude: number;
