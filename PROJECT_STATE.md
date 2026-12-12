@@ -6,9 +6,17 @@
 
 ## Current phase
 
-**PHASE 2 — IN PROGRESS** (started session 2, 2026-12-12). Done: P2-01
-(messaging module + 13 tests), P2-05 (migrations 070 + 071). Next: **P2-02 —
-inbound pipeline extraction** per HANDOFF.md "Session 4 instructions".
+**PHASE 2 — IN PROGRESS, 5 of 12 tasks done** (sessions 2–3, 2026-12-12).
+Done: P2-01 (adapter seam), P2-02/P2-03 (inbound pipeline extracted;
+webhook route is now a thin Meta translation layer), P2-04 (send core
+rewired through MessagingAdapter with interim MetaAdapter), P2-05
+(migrations 070/071). Next: **P2-06/P2-07 — transport-dead feature
+removal** per HANDOFF.md "Session 5 instructions".
+
+Milestone: the two provider seams are now LIVE — both outbound
+(send core → adapter) and inbound (webhook → pipeline) flow through
+src/lib/messaging, with Meta still working behind them. Phase 3's
+Baileys worker plugs into exactly these seams.
 
 ## Repository facts
 

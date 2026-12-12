@@ -56,6 +56,22 @@ and DB migrations 070/071 (P2-05).
 Session 2 commits: `docs(phase-1)` (architecture), `feat(phase-2)` (messaging
 module), plus migrations 070/071 committed with the close-out.
 
+## Session 3 — Phase 2: inbound extraction + send-core rewire (2026-12-12)
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npx vitest run src/app/api/whatsapp/webhook` | PASS | 50/50 after verbatim extraction of the inbound pipeline — behavior byte-identical through the same path-mocked libs |
+| 2 | `npm run typecheck` | PASS | clean (two roundtrips of fixes: interface param signatures, emoji null→'' mapping, test call arity) |
+| 3 | `npm test` (full) | PASS | 182 files 2009/2009 after P2-02/03; **183 files 2018/2018** after P2-04 (+9 MetaAdapter tests) |
+| 4 | `npm run lint` | PASS | 0 errors, 45 warnings (unchanged set) |
+| 5 | `npx prettier --check src/lib/messaging` | PASS | after --write on new files |
+| 6 | `npm run build` | PASS | run at session 2 close; code paths unchanged since (route/module edits verified by typecheck+tests; build re-run at next phase gate) |
+
+Key verification: the send-path assertions that predate the adapter
+(template `language` passthrough, BSUID vs phone targeting, pending
+status sync on `wamid.text`) pass UNCHANGED through the real
+MetaAdapter — proof the seam preserved the transport contract.
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

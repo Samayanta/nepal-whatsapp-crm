@@ -38,9 +38,9 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 ## PHASE 2 — Meta decoupling (adapter seam; Meta keeps working — D-017)
 
 - [x] P2-01 Add src/lib/messaging/{types,adapter,worker-client}.ts + NoopAdapter + unit tests (13 tests; typed MessagingError codes; internal media URLs)
-- [ ] P2-02 Extract inbound pipeline verbatim from webhook route into src/lib/messaging/inbound/{identity,contact,message,status,reaction}.ts (tests follow)
-- [ ] P2-03 Webhook route shrinks to Meta-translate + pipeline call
-- [ ] P2-04 Send core (send-message.ts) rewired through MessagingAdapter; template sends resolved to text/media before the adapter
+- [x] P2-02 Extract inbound pipeline verbatim from webhook route into src/lib/messaging/inbound/{types,contact,status,reaction,message}.ts (route now ~330-line translation layer; 50-test route suite passes unchanged)
+- [x] P2-03 Webhook route shrinks to Meta-translate + pipeline call (processWebhook → applyStatusUpdate/processMessage; deleted at Phase 3 exit)
+- [x] P2-04 Send core (send-message.ts) rewired through MessagingAdapter; templates resolved to text/media pre-adapter; TemplatePassthrough preserves Meta semantics; MESSAGING_PROVIDER factory ('meta' default, interim MetaAdapter + 9 tests)
 - [x] P2-05 Migration 070: whatsapp_connection_state + whatsapp_session_keys + RLS; migration 071: redeem_invitation guard extended (caught by the repo's own migration-integrity test)
 - [ ] P2-06 Remove transport-dead features: templates submit/sync/[id] routes + template-manager Meta wiring + waba-pairing + phone registration/health + config verify-registration
 - [ ] P2-07 Reconfigure /api/whatsapp/config + health routes to connection state; settings/whatsapp-config.tsx marked for Phase 3 UI replacement (shows disconnected state)

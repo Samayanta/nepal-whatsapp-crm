@@ -24,58 +24,59 @@ redeem_invitation guard — NOTE: the repo's migration-integrity test
 that every account-scoped table is guarded; any future table addition must
 extend that function or the suite fails). All gates green (2,009 tests).
 
-## Session 4 instructions — PHASE 2 continues: P2-02/P2-03 inbound extraction
+## Session 4 instructions — PHASE 2: inbound extraction — DONE (session 4)
 
-**This is the biggest single chunk of Phase 2. Read before editing:**
-- docs/MESSAGING_ARCHITECTURE.md §4, §6, §15 (target module map)
-- src/app/api/whatsapp/webhook/route.ts in FULL (1,475 lines)
-- src/app/api/whatsapp/webhook/route.test.ts (behavior contract)
+P2-02/P2-03/P2-04 completed in session 4 (= conversation session 3):
+- `src/lib/messaging/inbound/{types,contact,status,reaction,message}.ts`
+  — verbatim extraction, db-injected; webhook route is a ~330-line Meta
+  translation layer (GET verify, HMAC, config resolution, template
+  events, envelope mapping). 50-test route suite passed unchanged.
+- Send core rewired: `getMessagingAdapter(db)` (MESSAGING_PROVIDER env,
+  default 'meta'); templates resolved pre-adapter + TemplatePassthrough;
+  MetaAdapter + 9 tests; variant retry handles typed + string rejections.
+- Full suite: 183 files / 2,018 tests, typecheck + lint clean.
 
-Extraction plan (verbatim moves — do NOT redesign while moving):
-1. Move from the route into `src/lib/messaging/inbound/`:
-   - `identity.ts`: `resolveInboundIdentity` usage + `contactIdentityPatch`
-     (route lines ~1242-1308) — depends only on wa-identity.ts + db
-   - `contact.ts`: `findContactByWaUserId`, `findOrCreateContact`,
-     `findOrCreateConversation` (~1242-1475)
-   - `status.ts`: `handleStatusUpdate` body → `applyStatusUpdate(db, accountId, {messageId, status, failure, timestampIso})` (already thin over
-     `applyMessageStatus` + `applyBroadcastRecipientStatus` + `dispatchWebhookEvent`)
-   - `reaction.ts`: `handleReaction` (+ `lookupInternalIdByMetaId`)
-   - `message.ts`: `processMessage` + `parseMessageContent` — the core;
-     keep the flows/automations dispatch tail (`dispatchInboundToFlows`,
-     `runAutomationsForTrigger`, `resumeAwaitingReply`) INSIDE
-   - Take `supabaseAdmin`/db as parameters (functions must accept a
-     SupabaseClient — the worker will pass its own service client).
-2. The route keeps ONLY: GET verify (hub.challenge), HMAC verification,
-   Meta payload → normalized events → pipeline calls.
-3. Move/extend the route test: behavior must be byte-identical. The
-   route test becomes a thin test of translation; the pipeline tests
-   live next to the extracted modules (import them from the old test
-   file where the logic now lives).
-4. Gates after each module move (typecheck + `npx vitest run src/lib/messaging src/app/api/whatsapp`), full gates at the end.
-5. Commit `feat(phase-2): extract provider-agnostic inbound pipeline`;
-   update PROJECT_STATE + this file; push.
+## Session 5 instructions — PHASE 2 continues: P2-06/P2-07 feature removal
 
-Then continue P2-04 (send-core rewire + interim MetaAdapter) per the
-original Session 3 instructions below (steps 4-10 still pending).
+Goal: delete the features no transport can support (MESSAGING_ARCHITECTURE.md
+§13 REMOVE rows) and re-point config/health to the new connection state.
+These routes/UI exist ONLY for Meta constructs:
 
-Remaining from the original plan (steps still valid):
-- P2-04 Send core: in `src/lib/whatsapp/send-message.ts` replace the
-  `attempt()` Meta calls with a `MessagingAdapter.send()` call; templates
-  resolve to text/media BEFORE the adapter (use templateContentText +
-  header media); keep phone-variant retry; add a temporary MetaAdapter
-  implementing MessagingAdapter around meta-api (deleted in Phase 3).
-- P2-06/P2-07 Remove transport-dead features (§13 REMOVE rows) and
-  reconfigure config/health routes to connection state.
-- P2-08 Rewire automations/meta-send.ts + broadcast-core.ts through the adapter.
-- P2-09/P2-10 env + i18n + docs cleanup.
-- P2-11 Record gates in TEST_RESULTS.md; P2-12 commit/push/update memory.
+1. **Delete** `src/app/api/whatsapp/templates/{submit,sync}/route.ts` and
+   `templates/[id]/route.ts` Meta lifecycle parts (keep local CRUD if it
+   backs the template picker) + `template-webhook.ts` + its route-hook in
+   processWebhook (`isTemplateWebhookField` branch) + their tests.
+2. **Delete** `waba-pairing.ts`, `phone-health.ts` + tests; simplify
+   `/api/whatsapp/health` to read `whatsapp_connection_state` (migration
+   070) — return state 'disconnected' while no worker exists (table is
+   empty until Phase 3). Remove `getPhoneNumberHealth` usage.
+3. **Delete** `/api/whatsapp/config/verify-registration` + registration
+   UI bits (waba-pairing components) from whatsapp-config.tsx; config
+   route keeps only fields that survive any transport
+   (mirror_inbound_media toggle).
+4. `meta-api.ts` stays (MetaAdapter + webhook media proxy still need it
+   until Phase 3 exit) — but delete its template/registration/health
+   exports once steps 1–2 remove their call sites (keep test files in
+   sync).
+5. i18n purge (en/es/pt/ko) of removed strings; update TASKS P2-09/P2-10
+   as you go; gates green; commit `feat(phase-2): remove transport-dead
+   Meta features`; update PROJECT_STATE + this file; push.
+
+Then P2-08: rewire `automations/meta-send.ts` + `engine-send.ts` +
+`broadcast-core.ts` attempt closures through `getMessagingAdapter(db)`
+(the pattern is proven in send-message.ts — same shape), keeping their
+existing tests passing by noting their fakes now flow through the real
+MetaAdapter (config comes from THEIR db fakes — check each test harness
+serves whatsapp_config, add it where missing).
 
 Watch out:
-- Upstream AGENTS.md: Next.js 16 conventions — read bundled docs before
-  writing app code.
-- Keep `whatsapp_config` reading in MetaAdapter until Phase 3.
-- Do NOT delete the webhook route in Phase 2 (it stays live per D-017).
-- Tests: vitest only; no new framework.
+- `/api/whatsapp/media/[mediaId]` (Meta CDN proxy) still serves OLD
+  inbound media rows — keep it until Phase 3 replaces the backend.
+- The broadcast wizard's template picker reads message_templates —
+  local rows keep working; only Meta sync/submit/status die.
+- Do NOT delete the webhook route or whatsapp_config reads in
+  MetaAdapter (D-017 — Meta still owns the live transport until
+  Phase 3 proves Baileys).
 
 ## Session N general rules
 
