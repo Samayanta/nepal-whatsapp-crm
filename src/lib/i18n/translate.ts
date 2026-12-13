@@ -1,5 +1,5 @@
 import { createTranslator } from 'next-intl';
-import activeMessages from '@app-messages';
+import activeMessages from '@app-messages' with { type: 'json' };
 
 /**
  * Translator for code that runs outside React — API route handlers,

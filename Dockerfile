@@ -53,3 +53,24 @@ COPY --from=builder --chown=nextjs:nextjs /app/public ./public
 USER nextjs
 EXPOSE 3000
 CMD ["node", "server.js"]
+
+# ---------------------------------------------------------------
+# Stage W — the WhatsApp worker. Runs straight from TypeScript
+# sources with Node's type stripping (DECISIONS D-018: the worker is
+# a second entrypoint of the SAME package — one source tree, one
+# alias vocabulary, no build step), so this stage ships sources +
+# node_modules instead of build output. Runtime config (Supabase
+# service role, WORKER_API_SECRET, ...) arrives via env vars —
+# .dockerignore keeps .env* out of the context.
+# ---------------------------------------------------------------
+FROM node:24-alpine AS worker
+WORKDIR /app
+# Same dependency set as the app (single package.json — see D-018).
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    WORKER_PORT=4000
+USER node
+EXPOSE 4000
+CMD ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--import", "./worker/register-alias.mjs", "worker/src/index.ts"]

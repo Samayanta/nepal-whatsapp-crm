@@ -18,10 +18,13 @@ export interface ConnectionStatePatch {
 }
 
 export class ConnectionStateWriter {
-  constructor(
-    private readonly db: SupabaseClient,
-    private readonly accountId: string
-  ) {}
+  private readonly db: SupabaseClient;
+  private readonly accountId: string;
+
+  constructor(db: SupabaseClient, accountId: string) {
+    this.db = db;
+    this.accountId = accountId;
+  }
 
   private async apply(patch: Record<string, unknown>): Promise<void> {
     const { error } = await this.db

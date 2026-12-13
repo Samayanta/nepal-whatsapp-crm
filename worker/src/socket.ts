@@ -80,14 +80,26 @@ export class BaileysEngine {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private stopping = false;
 
+  private readonly auth: DbAuthStore;
+  private readonly hooks: EngineHooks;
+  private readonly versionOverride: WAVersion | null;
+  private readonly debug: boolean;
+  /** Injectable for tests (fake socket); defaults to the real socket. */
+  private readonly socketFactory: SocketFactory;
+
   constructor(
-    private readonly auth: DbAuthStore,
-    private readonly hooks: EngineHooks,
-    private readonly versionOverride: WAVersion | null,
-    private readonly debug: boolean,
-    /** Injectable for tests (fake socket); defaults to the real socket. */
-    private readonly socketFactory: SocketFactory = makeWASocket
-  ) {}
+    auth: DbAuthStore,
+    hooks: EngineHooks,
+    versionOverride: WAVersion | null,
+    debug: boolean,
+    socketFactory: SocketFactory = makeWASocket
+  ) {
+    this.auth = auth;
+    this.hooks = hooks;
+    this.versionOverride = versionOverride;
+    this.debug = debug;
+    this.socketFactory = socketFactory;
+  }
 
   // ---------------------------------------------------------------
   // Public surface

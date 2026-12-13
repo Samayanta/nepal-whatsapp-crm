@@ -2,7 +2,7 @@
   "name": "wacrm",
   "version": "0.8.0",
   "private": true,
-  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase — shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
+  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase \u2014 shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
   "license": "MIT",
   "author": "Arnas Donauskas",
   "homepage": "https://github.com/ArnasDon/wacrm",
@@ -39,7 +39,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "worker": "node scripts/require-node.mjs && node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local --import ./worker/register-alias.mjs worker/src/index.ts",
-    "secrets:reencrypt": "node scripts/require-node.mjs && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/reencrypt-secrets.mts"
+    "secrets:reencrypt": "node scripts/require-node.mjs && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/reencrypt-secrets.mts",
+    "qr": "node scripts/live-qr.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

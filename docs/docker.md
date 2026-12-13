@@ -1,10 +1,12 @@
 # Running with Docker
 
-The repo ships a multi-stage `Dockerfile` (Next.js standalone output,
-runs as a non-root user) and a `docker-compose.yml` with a single
-`app` service. Supabase is external — point the app at your hosted
-(or self-hosted) Supabase project via env vars; no database container
-is included.
+The repo ships a multi-stage `Dockerfile` with two targets — `app`
+(the Next.js standalone output, runs as a non-root user) and `worker`
+(the WhatsApp Web engine, running straight from TypeScript sources
+with Node's type stripping) — plus a `docker-compose.yml` that starts
+both services. Supabase is external: point the app and the worker at
+your hosted (or self-hosted) Supabase project via env vars; no
+database container is included.
 
 ## Quick start
 
@@ -23,7 +25,12 @@ is included.
    ```
 
 3. The app is served on [http://localhost:3000](http://localhost:3000)
-   (publish it elsewhere with `HOST_PORT=8080` in `.env.local`).
+   (publish it elsewhere with `HOST_PORT=8080` in `.env.local`). The
+   WhatsApp worker starts alongside it as `whatsapp-worker` — it is
+   reachable ONLY inside the compose network (never published to the
+   host) and guarded by `WORKER_API_SECRET`. Generate one with
+   `openssl rand -hex 32` and put it in `.env.local` before the first
+   `up`; both services share it from there.
 
 > Use `HOST_PORT`, not `PORT`, to move the published port. `PORT` is
 > what the server listens on _inside_ the container, and `env_file`
@@ -83,11 +90,11 @@ real IP. A Next.js route handler can't see the socket address, so the
 app reads it from a header your proxy sets. Choose that header with
 `TRUSTED_CLIENT_IP_HEADER` in `.env.local`:
 
-| Your setup | Setting |
-|---|---|
-| Behind Cloudflare (proxied DNS) | `TRUSTED_CLIENT_IP_HEADER=cf-connecting-ip` |
-| nginx or Caddy that overwrites `X-Real-IP` | `TRUSTED_CLIENT_IP_HEADER=x-real-ip` |
-| A proxy that appends to `X-Forwarded-For` | `TRUSTED_CLIENT_IP_HEADER=x-forwarded-for` |
+| Your setup                                 | Setting                                     |
+| ------------------------------------------ | ------------------------------------------- |
+| Behind Cloudflare (proxied DNS)            | `TRUSTED_CLIENT_IP_HEADER=cf-connecting-ip` |
+| nginx or Caddy that overwrites `X-Real-IP` | `TRUSTED_CLIENT_IP_HEADER=x-real-ip`        |
+| A proxy that appends to `X-Forwarded-For`  | `TRUSTED_CLIENT_IP_HEADER=x-forwarded-for`  |
 
 - When it is set, only that header is read. If a request arrives
   without it, every such request shares one `unknown` bucket rather

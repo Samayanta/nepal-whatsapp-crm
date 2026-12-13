@@ -18,7 +18,9 @@ export default getRequestConfig(async () => {
     messages = (await import(`../../messages/${locale}.json`)).default;
   } catch {
     // Fallback to English if a supported dictionary is unavailable.
-    messages = (await import(`../../messages/en.json`)).default;
+    messages = (
+      await import(`../../messages/en.json`, { with: { type: 'json' } })
+    ).default;
   }
 
   return {

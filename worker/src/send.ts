@@ -63,12 +63,22 @@ export class BaileysSendAdapter implements MessagingAdapter {
   readonly provider = 'baileys';
   private readonly inFlight = new Map<string, number>();
 
+  private readonly sock: () => WASocket | null;
+  private readonly db: import('@supabase/supabase-js').SupabaseClient;
+  private readonly accountId: string;
+  private readonly isConnected: () => boolean;
+
   constructor(
-    private readonly sock: () => WASocket | null,
-    private readonly db: import('@supabase/supabase-js').SupabaseClient,
-    private readonly accountId: string,
-    private readonly isConnected: () => boolean
-  ) {}
+    sock: () => WASocket | null,
+    db: import('@supabase/supabase-js').SupabaseClient,
+    accountId: string,
+    isConnected: () => boolean
+  ) {
+    this.sock = sock;
+    this.db = db;
+    this.accountId = accountId;
+    this.isConnected = isConnected;
+  }
 
   private requireConnected(): WASocket {
     if (!this.isConnected()) {

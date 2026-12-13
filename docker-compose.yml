@@ -22,6 +22,11 @@ services:
     # healthcheck below.
     environment:
       PORT: 3000
+      # Inside the compose network the worker is reachable by its
+      # service name — pinned here so a stray WORKER_URL in .env.local
+      # can't point the app outside the network. The shared secret
+      # still comes from .env.local via env_file.
+      WORKER_URL: http://whatsapp-worker:4000
     # Host side only — HOST_PORT=8080 publishes the app on :8080.
     ports:
       - '${HOST_PORT:-3000}:3000'
@@ -38,3 +43,31 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # The WhatsApp Web engine (Baileys). Runs from the same image build
+  # (target: worker) — see the Dockerfile's Stage W. Its port NEVER
+  # publishes to the host: it exists only for the app to call over
+  # the compose network, guarded by WORKER_API_SECRET.
+  whatsapp-worker:
+    build:
+      context: .
+      target: worker
+    env_file:
+      - .env.local
+    environment:
+      WORKER_PORT: 4000
+      # Where the worker finds the app for cron pings (Wait steps).
+      WORKER_APP_URL: http://app:3000
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4000/status',{headers:{Authorization:'Bearer '+(process.env.WORKER_API_SECRET||'')}}).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

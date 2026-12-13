@@ -133,6 +133,18 @@ Key behavioral verifications:
 | 6 | migration-integrity test | PASS | after teaching the table-set builder to honor DROP TABLE (whatsapp_config correctly leaves the redeem guard with 072) |
 | 7 | `npm run worker` boot | NOT RUN | still the first task of the next session (needs a Supabase stack) |
 
+## Session 9 — worker boot smoke + LIVE WhatsApp Web connection (2026-12-13)
+
+| # | Test | Result | Notes |
+|---|------|--------|-------|
+| 1 | `npm run worker` boot (placeholder Supabase) | PASS after 4 fixes | parameter properties (strip-types can't transform them) in socket/send/status; JSON import attributes (@app-messages + request.ts dynamic import); directory-import `/index.ts` retry in alias-loader; rate-limit split into Next-free core (worker graph pulled in next/server via ai/auto-reply). Result: boots, typed `fetch failed` logs at the DB boundary, clean SIGTERM shutdown |
+| 2 | **Live WhatsApp Web connection** | **PASS** | `npm run qr` (scripts/live-qr.mjs, file-based auth) connected to WhatsApp's servers — full node handshake ("connected to WA", devicePairingData) — and captured **6 real rotating QRs** (20s apart) before the expected 408 close (~2min unscanned). QR PNG verified 480×480, 46% ink. Session keys never stored (no scan happened) |
+| 3 | `npx tsc --noEmit` | PASS | clean |
+| 4 | `npm test` | PASS | 158 files, 1695/1695 |
+| 5 | `npm run lint` | PASS | 0 errors, 51 warnings |
+| 6 | `npm run build` | PASS | exit 0 |
+| 7 | Docker worker stage | WRITTEN, not built | no Docker daemon in this sandbox — Stage W + compose service are syntax-reviewed only; `docker compose --env-file .env.local up --build` untested |
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

@@ -15,29 +15,37 @@
 // Package specifiers (bare '…' like 'node:…' or '@supabase/…') pass
 // straight through to Node's default resolution.
 
-import { pathToFileURL } from 'node:url'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const SRC_DIR = path.join(REPO_ROOT, 'src')
-const MESSAGES_JSON = path.join(REPO_ROOT, 'messages', 'en.json')
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..'
+);
+const SRC_DIR = path.join(REPO_ROOT, 'src');
+const MESSAGES_JSON = path.join(REPO_ROOT, 'messages', 'en.json');
 
 function isRelative(specifier) {
-  return specifier.startsWith('./') || specifier.startsWith('../')
+  return specifier.startsWith('./') || specifier.startsWith('../');
 }
 
 export async function resolve(specifier, context, next) {
   // '@/x/y' → src/x/y
   if (specifier.startsWith('@/')) {
-    const mapped = pathToFileURL(path.join(SRC_DIR, specifier.slice(2)))
+    const mapped = pathToFileURL(path.join(SRC_DIR, specifier.slice(2)));
     try {
-      return await next(mapped.href, context)
+      return await next(mapped.href, context);
     } catch (err) {
       if (err?.code === 'ERR_MODULE_NOT_FOUND' && !specifier.endsWith('.ts')) {
-        return await next(mapped.href + '.ts', context)
+        return await next(mapped.href + '.ts', context);
       }
-      throw err
+      // '@/lib/messaging' → directory: Node ESM has no index
+      // resolution; retry with the explicit /index.ts.
+      if (err?.code === 'ERR_UNSUPPORTED_DIR_IMPORT') {
+        return await next(mapped.href + '/index.ts', context);
+      }
+      throw err;
     }
   }
 
@@ -49,21 +57,24 @@ export async function resolve(specifier, context, next) {
       url: pathToFileURL(MESSAGES_JSON).href,
       format: 'json',
       shortCircuit: true,
-    }
+    };
   }
 
   // Extensionless relative TS imports (bundler style) — retry with
   // '.ts' when the bare form misses.
   if (isRelative(specifier) && !/\.(ts|tsx|js|mjs|cjs|json)$/.test(specifier)) {
     try {
-      return await next(specifier, context)
+      return await next(specifier, context);
     } catch (err) {
       if (err?.code === 'ERR_MODULE_NOT_FOUND') {
-        return await next(specifier + '.ts', context)
+        return await next(specifier + '.ts', context);
       }
-      throw err
+      if (err?.code === 'ERR_UNSUPPORTED_DIR_IMPORT') {
+        return await next(specifier + '/index.ts', context);
+      }
+      throw err;
     }
   }
 
-  return next(specifier, context)
+  return next(specifier, context);
 }

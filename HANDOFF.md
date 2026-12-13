@@ -102,7 +102,41 @@ integrity test now honors DROP TABLE. Gates: tsc clean, 158 files
 1695/1695, lint 0 errors, build green, grep gate clean (src/ +
 worker/ have zero Meta transport references).
 
-## Session 9 instructions — PHASE 4: CRM integration polish
+## Session 9 results — worker boots + LIVE WhatsApp proven (this session)
+
+The strip-types boot had never been smoked; it took four fixes (all
+committed): parameter properties → explicit fields (socket/send/
+status), JSON import attributes (translate.ts + request.ts dynamic),
+alias-loader directory→/index.ts retry, and a Next-free rate-limit
+core split (the worker's inbound graph pulled in next/server via
+ai/auto-reply). The worker now BOOTS cleanly against placeholder
+Supabase (typed fetch-failed logs, clean SIGTERM).
+
+LIVE TEST: `npm run qr` (new scripts/live-qr.mjs, file-based auth in
+.gitignored .qr-auth/) connected to WhatsApp's servers and captured 6
+rotating QRs before the expected 408 close. A scan within the window
+would complete pairing — the sandbox kills processes between turns,
+so a real scan needs the user's own machine (`npm run qr`) or their
+Supabase deploy (Settings → WhatsApp → Connect via QR).
+
+Also: Docker Stage W (node:24-alpine, runs from sources) + the
+whatsapp-worker compose service (never host-published, bearer-guarded
+healthcheck), docs/docker.md updated, README fully rewritten (fork
+identity, ban-risk disclosure D-003, architecture diagram, quick
+start incl. `npm run qr`). NOT built here — no Docker daemon.
+
+## Session 10 instructions — remaining Phase 4-8
+
+1. `docker compose --env-file .env.local up --build` on a machine
+   with Docker; verify both services + healthchecks.
+2. Inbox engine-unreachable banner (sends 503 today; surface a clear
+   "engine down" state — the config GET already returns state).
+3. E2E skeleton (Playwright) + TEST G real-device pairing on the
+   user's deployment.
+4. Then Phases 5-8 per TASKS.md (security pass, deployment polish,
+   QA, release ZIP).
+
+## OLD — Session 9 instructions — PHASE 4: CRM integration polish
 
 Work TASKS.md P4-xx in order. Priorities from the architecture
 review: (1) boot `npm run worker` against a real Supabase stack and
