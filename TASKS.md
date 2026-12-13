@@ -69,13 +69,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 
 ## PHASE 4 — CRM integration
 
-- [ ] P4-01 Wire inbound pipeline (contact/conversation/message persistence) to worker events
-- [ ] P4-02 Wire outbound: inbox composer send, flows engine, automations engine, AI auto-reply
-- [ ] P4-03 New WhatsApp settings UI: QR scan screen, connection status, logout/reset actions
-- [ ] P4-04 Media: attach in composer, lightbox viewing, storage bucket writes
-- [ ] P4-05 Broadcasts via Baileys adapter (throttled, consent-based)
-- [ ] P4-06 Public API v1 + MCP server compatibility pass (messages/broadcasts endpoints)
-- [ ] P4-07 Onboarding flow: first admin → business details → scan QR → connected → invite team
+- [x] P4-01 Inbound pipeline wired to worker events (worker/src/events.ts binds processMessage; live-verified session 8)
+- [x] P4-02 Outbound wired through the adapter: composer, flows, automations, AI auto-reply (Phase 2 seam + Phase 3 worker default)
+- [x] P4-03 Settings UI: QR scan screen + polling + logout/reset (P3-10, session 6)
+- [x] P4-04 Media: composer attach + lightbox + bucket writes (upstream UI; worker mirrors inbound media, sends resolve from storage)
+- [x] P4-05 Broadcasts through the adapter (wizard pacing kept; per-recipient statuses)
+- [x] P4-06 Public API v1 through the adapter (messages/broadcasts/contacts/conversations; MCP server untouched, not in the worker graph)
+- [ ] P4-07 Onboarding flow: first admin → business details → scan QR → connected → invite team (only remaining build item)
 - [ ] P4-08 Full CRM regression: contacts/tags/custom fields/inbox/assignments/notes/pipelines/deals/tasks/search/analytics/employees
 - [ ] P4-09 Commit Phase 4; update PROJECT_STATE.md
 
