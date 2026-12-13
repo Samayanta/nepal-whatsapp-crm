@@ -1887,7 +1887,6 @@
       "lastError": "마지막 오류: {message}",
       "pairingTitle": "휴대폰 연결하기",
       "pairingDesc": "WhatsApp Web 엔진이 실행 중이면 휴대폰에서 WhatsApp을 열고 설정 → 연결된 기기 → 기기 연결을 눌러 여기에 표시된 QR 코드를 스캔하세요.",
-      "qrPendingHint": "연결용 QR 코드가 준비되었습니다. 휴대폰에서(설정 → 연결된 기기 → 기기 연결) 스캔하세요.",
       "engineConnectedHint": "번호가 연결되어 있습니다. 다른 휴대폰으로 옮기려면 먼저 로그아웃한 뒤 다시 연결하세요.",
       "engineOffline": "WhatsApp Web 엔진이 아직 실행되고 있지 않습니다. 엔진이 켜지면 QR 연결을 사용할 수 있습니다.",
       "mediaTitle": "첨부 파일 저장",
@@ -1903,7 +1902,18 @@
         "disconnected": "연결되지 않음",
         "logged_out": "로그아웃됨",
         "error": "연결 오류"
-      }
+      },
+      "connect": "QR 코드로 연결",
+      "connectingHint": "QR 스캔 대기 중 — 휴대폰에서 WhatsApp을 열고 설정 → 연결된 기기 → 기기 연결을 누르세요.",
+      "pairSuccess": "WhatsApp이 연결되었습니다.",
+      "connectFailed": "연결을 시작하지 못했습니다.",
+      "logoutAction": "로그아웃",
+      "logoutFailed": "로그아웃하지 못했습니다.",
+      "resetAction": "세션 초기화",
+      "resetConfirmAction": "초기화 확인",
+      "resetWarning": "이 서버에 저장된 세션을 지웁니다. 휴대폰의 연결된 기기 항목은 유지되며, 이후 다시 연결하면 됩니다.",
+      "resetFailed": "세션을 초기화하지 못했습니다.",
+      "qrImageAlt": "WhatsApp 연결 QR 코드"
     },
     "sections": {
       "overview": "개요",

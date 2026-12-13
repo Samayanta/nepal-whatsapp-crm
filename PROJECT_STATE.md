@@ -6,7 +6,7 @@
 
 ## Current phase
 
-**PHASE 3 — IN PROGRESS (5.5 of 14 tasks), session 5.** Sessions 2–3
+**PHASE 3 — IN PROGRESS (8 of 14 tasks), session 6 (= conversation session "CONTINUE" #1).** Sessions 2–3
 built the adapter seam (P2-01…P2-05); session 5 finished the phase:
 P2-06 (transport-dead feature removal — template lifecycle, WABA
 pairing, registration, phone health; templates are now LOCAL content
@@ -21,10 +21,15 @@ entrypoint via node --experimental-strip-types + alias loader), DB-backed
 encrypted AuthState, engine lifecycle (QR/backoff/terminal states),
 connection-state writer, event→pipeline mapper (groups, media,
 reactions, receipts), send adapter with dedup, internal HTTP API,
-scheduler, graceful shutdown. Gates green (tsc clean, 171 files
-1905/1905, lint 0 errors, build exit 0). **Next: PHASE 3 remainder**
-per HANDOFF.md "Session 7 instructions" — send quote/reply wiring,
-fake-socket integration tests, QR UI, Meta deletion (P3-10…P3-13).
+scheduler, graceful shutdown. Gates green (tsc clean, 174 files 1929/1929, lint 0 errors, build
+exit 0). Session 6 added: quote/reply in the send adapter, engine
+integration + server contract + app route tests (45 worker-side tests
+total), the live QR pairing UI (scan screen + polling + logout/reset,
+pair route mints the PNG data URL), the eslint src→worker import
+guard and WORKER_* env documentation. MESSAGING_PROVIDER default
+still 'meta' — the flip ships atomically with the P3-11 Meta
+deletion. **Next: PHASE 3 exit** per HANDOFF.md "Session 8
+instructions" (flip + Meta deletion + migration 072 + grep gate).
 
 Milestone: every WhatsApp send in the product (composer, automations,
 flows, broadcasts, public API, MCP) now goes through the

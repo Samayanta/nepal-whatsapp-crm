@@ -1887,7 +1887,6 @@
       "lastError": "Último erro: {message}",
       "pairingTitle": "Vincule o seu telefone",
       "pairingDesc": "Quando o motor do WhatsApp Web estiver ativo, abra o WhatsApp no seu telefone, toque em Ajustes → Dispositivos vinculados → Vincular um dispositivo e escaneie o QR code exibido aqui.",
-      "qrPendingHint": "Há um QR code de vinculação pronto — escaneie-o com o seu telefone (Ajustes → Dispositivos vinculados → Vincular um dispositivo).",
       "engineConnectedHint": "O seu número está vinculado. Para trocar de telefone, saia primeiro e vincule novamente.",
       "engineOffline": "O motor do WhatsApp Web ainda não está em execução. A vinculação (leitura do QR) fica disponível assim que ele estiver ativo.",
       "mediaTitle": "Armazenamento de anexos",
@@ -1903,7 +1902,18 @@
         "disconnected": "Não conectado",
         "logged_out": "Sessão encerrada",
         "error": "Erro de conexão"
-      }
+      },
+      "connect": "Conectar por QR code",
+      "connectingHint": "Aguardando a leitura do QR — abra o WhatsApp no seu telefone e toque em Ajustes → Dispositivos vinculados → Vincular um dispositivo.",
+      "pairSuccess": "WhatsApp conectado.",
+      "connectFailed": "Não foi possível iniciar a vinculação.",
+      "logoutAction": "Sair",
+      "logoutFailed": "Falha ao sair.",
+      "resetAction": "Redefinir sessão",
+      "resetConfirmAction": "Confirmar redefinição",
+      "resetWarning": "Apaga a sessão salva neste servidor. O telefone mantém o dispositivo vinculado — vincule novamente depois.",
+      "resetFailed": "Falha ao redefinir a sessão.",
+      "qrImageAlt": "QR code de vinculação do WhatsApp"
     },
     "sections": {
       "overview": "Visão geral",

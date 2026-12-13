@@ -85,6 +85,15 @@ export function WhatsAppConfig() {
   const [mirrorMedia, setMirrorMedia] = useState(true);
   const [savingMirror, setSavingMirror] = useState(false);
 
+  // QR pairing flow. The worker issues a fresh QR roughly every 20s;
+  // while the engine is qr_pending we poll the connection state so
+  // the panel flips to "connected" the moment the phone scans.
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
   const fetchStatus = useCallback(async () => {
     setLoading(true);
     try {
@@ -160,6 +169,89 @@ export function WhatsAppConfig() {
     }
   }
 
+  const state = status?.state ?? 'disconnected';
+  const isConnected = state === 'connected';
+  const showQr =
+    qrDataUrl !== null && (state === 'qr_pending' || state === 'connecting');
+
+  async function handlePair() {
+    if (pairing) return;
+    setPairing(true);
+    setConfirmReset(false);
+    try {
+      const res = await fetch('/api/whatsapp/pair', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.qrDataUrl) {
+        throw new Error(body.error || 'Pairing failed');
+      }
+      setQrDataUrl(body.qrDataUrl as string);
+    } catch (err) {
+      console.error('Pairing failed:', err);
+      toast.error(err instanceof Error ? err.message : t('connectFailed'));
+    } finally {
+      setPairing(false);
+    }
+  }
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      const res = await fetch('/api/whatsapp/logout', { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast.success(t('states.logged_out'));
+      setQrDataUrl(null);
+      await handleRefresh();
+    } catch (err) {
+      console.error('Logout failed:', err);
+      toast.error(t('logoutFailed'));
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  async function handleReset() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      const res = await fetch('/api/whatsapp/reset', { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast.success(t('states.disconnected'));
+      setQrDataUrl(null);
+      setConfirmReset(false);
+      await handleRefresh();
+    } catch (err) {
+      console.error('Reset failed:', err);
+      toast.error(t('resetFailed'));
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  // While a QR is showing, poll the engine state until the phone
+  // scans it (worker rotates the QR server-side; the panel just
+  // watches for the transition).
+  useEffect(() => {
+    if (state !== 'qr_pending') return;
+    const id = setInterval(async () => {
+      try {
+        const res = await fetch('/api/whatsapp/config', {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const payload = (await res.json()) as ConfigStatus;
+        if (payload.state === 'connected') {
+          toast.success(t('pairSuccess'));
+          setQrDataUrl(null);
+        }
+        setStatus(payload);
+      } catch {
+        // Transient poll failure — the next tick retries.
+      }
+    }, 2500);
+    return () => clearInterval(id);
+  }, [state, t]);
+
   if (loading) {
     return (
       <section className="animate-in fade-in-50 duration-200">
@@ -170,9 +262,6 @@ export function WhatsAppConfig() {
       </section>
     );
   }
-
-  const state = status?.state ?? 'disconnected';
-  const isConnected = state === 'connected';
 
   return (
     <section className="animate-in fade-in-50 space-y-6 duration-200">
@@ -226,9 +315,9 @@ export function WhatsAppConfig() {
         </AlertDescription>
       </Alert>
 
-      {/* QR pairing — arrives with the WhatsApp Web engine (Phase 3).
-          Shown now so operators know exactly what connecting will look
-          like. */}
+      {/* QR pairing — the real WhatsApp Web flow. Connect → scan the
+          QR with the phone (Settings → Linked Devices → Link a Device);
+          the panel polls until the engine reports connected. */}
       <Card>
         <CardHeader>
           <CardTitle className="text-foreground flex items-center gap-2">
@@ -239,21 +328,96 @@ export function WhatsAppConfig() {
             {t('pairingDesc')}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          {state === 'qr_pending' ? (
-            <Alert className="bg-status-warning/10 border-status-warning/30">
-              <AlertTriangle className="text-status-warning size-4" />
+        <CardContent className="space-y-4">
+          {showQr && qrDataUrl ? (
+            <div className="space-y-3">
+              <div className="border-border mx-auto w-fit rounded-lg border bg-white p-3">
+                {/* data:text/html is not possible here — the data URL
+                    is a PNG minted server-side by /api/whatsapp/pair. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrDataUrl}
+                  alt={t('qrImageAlt')}
+                  className="size-60"
+                  width={264}
+                  height={264}
+                />
+              </div>
+              <p className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
+                <Loader2 className="text-status-warning size-4 animate-spin" />
+                {t('connectingHint')}
+              </p>
+            </div>
+          ) : isConnected ? (
+            <Alert className="bg-status-good/10 border-status-good/30">
+              <CheckCircle2 className="text-status-good size-4" />
               <AlertDescription className="text-muted-foreground">
-                {t('qrPendingHint')}
+                {t('engineConnectedHint')}
               </AlertDescription>
             </Alert>
           ) : (
             <Alert className="bg-muted/50 border-border">
               <AlertDescription className="text-muted-foreground">
-                {isConnected ? t('engineConnectedHint') : t('engineOffline')}
+                {t('engineOffline')}
               </AlertDescription>
             </Alert>
           )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!isConnected && (
+              <Button
+                onClick={handlePair}
+                disabled={pairing || !canEditSettings || !user}
+              >
+                {pairing ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    {t('refresh')}
+                  </>
+                ) : (
+                  <>
+                    <QrCode className="size-4" />
+                    {t('connect')}
+                  </>
+                )}
+              </Button>
+            )}
+            {isConnected && (
+              <Button
+                variant="outline"
+                onClick={handleLogout}
+                disabled={loggingOut || !canEditSettings || !user}
+                className="border-border text-foreground hover:bg-muted bg-transparent"
+              >
+                {loggingOut ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <XCircle className="size-4" />
+                )}
+                {t('logoutAction')}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              onClick={() =>
+                confirmReset ? handleReset() : setConfirmReset(true)
+              }
+              disabled={resetting || !canEditSettings || !user}
+              className="text-muted-foreground hover:bg-red-950/30 hover:text-red-400"
+            >
+              {resetting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <AlertTriangle className="size-4" />
+              )}
+              {confirmReset ? t('resetConfirmAction') : t('resetAction')}
+            </Button>
+            {confirmReset && !resetting && (
+              <span className="text-muted-foreground text-xs">
+                {t('resetWarning')}
+              </span>
+            )}
+          </div>
         </CardContent>
       </Card>
 

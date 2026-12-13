@@ -109,6 +109,18 @@ Key behavioral verifications:
 | 5 | `npm run build` | PASS | exit 0 (worker included in typecheck scope) |
 | 6 | `npm run worker` (boot smoke) | NOT RUN | entrypoint wired but not booted in this session — no Supabase in sandbox; next session boots it against the dev stack or a fake-deps harness |
 
+## Session 7 — Phase 3: engine tests + QR pairing (2026-12-13)
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npx tsc --noEmit` | PASS | after quote wiring, routes, UI |
+| 2 | `npx vitest run worker` | PASS | 36/36 (13 mappers + 6 engine lifecycle + 9 server contract + 8 worker-client) |
+| 3 | `npx vitest run src/app/api/whatsapp/pair` | PASS | 9/9 (QR data URL minted for real, role gates, 503 worker_unavailable, rate limit) |
+| 4 | `npm test` (full) | PASS | 174 files, **1929/1929** (+24 vs session 6) |
+| 5 | `npm run lint` | PASS | 0 errors (incl. the new no-restricted-imports guard) |
+| 6 | `npm run build` | PASS | exit 0 |
+| 7 | `npm run worker` boot smoke | NOT RUN | still pending a Supabase-backed stack; engine lifecycle covered by fake-socket tests |
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

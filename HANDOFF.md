@@ -65,7 +65,71 @@ Transport-dead feature removal is complete. What changed:
   by the real QR screen in Phase 3 (P3-10). Template manager: no sync
   button, every row editable, single delete semantics.
 
-## Session 7 instructions — PHASE 3 continuation
+## Session 7 results — P3-09/P3-10 DONE (this session)
+
+1. Quote/reply wired: send adapter keeps a 500-entry LRU of sent +
+   received WAMessages; SendRequest.contextMessageId resolves from it,
+   falling back to a key-only quoted stub (reply pointer, no preview).
+2. Engine integration tests: BaileysEngine gained a `socketFactory`
+   constructor seam (default = real makeWASocket); 6 fake-socket
+   lifecycle tests (idle start, auto-reconnect, QR publish, loggedOut
+   terminal, backoff reconnect, logout). 9 HTTP contract tests run
+   against the real server on an ephemeral port (auth, status, pair,
+   logout/reset 204s, send/reaction proxying, typed error envelope,
+   404, bad JSON). 9 app-route tests cover /pair /logout /reset.
+3. QR UI live: /api/whatsapp/pair mints the PNG data URL server-side
+   (qrcode pkg); settings panel shows the scan screen + "waiting for
+   scan" state, polls /api/whatsapp/config every 2.5s until connected,
+   logout + two-step-confirmed reset; i18n updated in all 4 locales
+   (qrPendingHint → connectingHint).
+4. eslint guard: src/** may not import worker/** (no-restricted-
+   imports). .env.example documents all WORKER_* vars.
+5. Gates: tsc clean, 174 files 1929/1929, lint 0 errors, build green.
+   NOT flipped yet: MESSAGING_PROVIDER default stays 'meta' until the
+   P3-11 deletion commit (one atomic transport swap).
+
+## Session 8 instructions — PHASE 3 exit: Meta deletion (P3-11/12/13)
+
+Execute in order, ONE commit at the end (the transport swap is atomic):
+
+1. Flip the default in src/lib/messaging/index.ts: 'meta' → 'worker'.
+   Keep the env override; unknown values still fall back (→ NoopAdapter
+   is fine, or worker — decide and note it).
+2. Delete src/lib/messaging/meta-adapter.ts + meta-adapter.test.ts;
+   src/lib/whatsapp/meta-api.ts + all meta-api*.test.ts +
+   template-message-view/template-send-builder tests that assert Meta
+   wire shapes; webhook route + webhook route.test.ts;
+   webhook-signature/webhook-body (+tests); registration-from-inbound
+   (+test); meta-error-explain; meta-version (+test);
+   loadAccountMetaCredentials + the AI typing indicator in
+   src/lib/ai/auto-reply.ts (typing has no adapter equivalent by
+   design — delete the call, keep the reply); media/[mediaId] proxy
+   (Meta CDN rows) + its test; META_APP_SECRET + Meta env comment
+   from .env.example; Api.common Meta keys from messages/*.json.
+3. Re-point tests that faked meta-api sends: the send-path suites
+   (send-message, automations meta-send, flows, broadcast-core) should
+   now stub the WORKER HTTP API (vi.mock fetch or the adapter factory,
+   pattern: src/app/api/whatsapp/pair/route.test.ts) or set
+   MESSAGING_PROVIDER + a fake worker client. Mirror-inbound-media's
+   Meta download fn stays (worker reuses it with an injected
+   downloader) — only its Meta-cdn default `download` goes.
+4. Migration 072_messaging_exit.sql: DROP TABLE whatsapp_config (+
+   re-issue redeem_invitation WITHOUT its line, mirroring 071) and drop
+   message_templates Meta columns (meta_template_id, quality_score,
+   rejection_reason, submission_error, last_submitted_at,
+   header_handle). Mirror setting: ADD COLUMN mirror_inbound_media
+   BOOLEAN NOT NULL DEFAULT true TO whatsapp_connection_state (worker
+   reads it there; config route reads/writes it there — swap the
+   read/write sites + tests) — record as DECISIONS D-022.
+5. Grep gate: grep -rn "graph.facebook.com\|META_\|waba\|verify_token"
+   src/ worker/ must return nothing (allow-list: the Baileys
+   disclosure text in README/CHANGELOG, which stay).
+6. Gates green (expect fewer test files — deleted suites), commit
+   `feat(phase-3): Baileys is the engine — Meta transport deleted`,
+   push, update PROJECT_STATE/TASKS/TEST_RESULTS/CHANGELOG + this
+   file. Then Phase 4 (TASKS P4-xx: CRM integration polish).
+
+## OLD — Session 7 instructions — PHASE 3 continuation
 
 Session 5 (= conversation session 5) landed the worker CORE (worker/):
 engine lifecycle, DbAuthStore, event mapper, media, send adapter,

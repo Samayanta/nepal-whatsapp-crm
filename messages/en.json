@@ -1887,7 +1887,6 @@
       "lastError": "Last error: {message}",
       "pairingTitle": "Pair your phone",
       "pairingDesc": "When the WhatsApp Web engine is online, open WhatsApp on your phone, tap Settings → Linked Devices → Link a Device, and scan the QR code shown here.",
-      "qrPendingHint": "A pairing QR code is ready — scan it from your phone (Settings → Linked Devices → Link a Device).",
       "engineConnectedHint": "Your number is paired. To move to another phone, log out first and pair again.",
       "engineOffline": "The WhatsApp Web engine is not running yet. Pairing (QR scan) becomes available as soon as it is online.",
       "mediaTitle": "Attachment storage",
@@ -1903,7 +1902,18 @@
         "disconnected": "Not connected",
         "logged_out": "Logged out",
         "error": "Connection error"
-      }
+      },
+      "connect": "Connect via QR code",
+      "connectingHint": "Waiting for the QR scan — open WhatsApp on your phone and tap Settings → Linked Devices → Link a Device.",
+      "pairSuccess": "WhatsApp connected.",
+      "connectFailed": "Could not start pairing.",
+      "logoutAction": "Log out",
+      "logoutFailed": "Logout failed.",
+      "resetAction": "Reset session",
+      "resetConfirmAction": "Confirm reset",
+      "resetWarning": "Wipes the stored session on this server. The phone keeps its linked-device entry — link it again after resetting.",
+      "resetFailed": "Reset failed.",
+      "qrImageAlt": "WhatsApp pairing QR code"
     },
     "sections": {
       "overview": "Overview",

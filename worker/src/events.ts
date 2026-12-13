@@ -18,23 +18,24 @@ import {
   type WASocket,
   type WAMessage,
   type WAMessageKey,
-} from '@whiskeysockets/baileys'
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { processMessage } from '@/lib/messaging/inbound/message'
-import { applyStatusUpdate } from '@/lib/messaging/inbound/status'
-import type { WhatsAppMessage } from '@/lib/messaging/inbound/types'
-import type { WaContactPayload } from '@/lib/whatsapp/wa-identity'
-import { log } from './logger'
+} from '@whiskeysockets/baileys';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { processMessage } from '@/lib/messaging/inbound/message';
+import { applyStatusUpdate } from '@/lib/messaging/inbound/status';
+import type { WhatsAppMessage } from '@/lib/messaging/inbound/types';
+import type { WaContactPayload } from '@/lib/whatsapp/wa-identity';
+import { rememberMessageForQuote } from './send';
+import { log } from './logger';
 
 export interface PipelineDeps {
-  db: SupabaseClient
-  accountId: string
+  db: SupabaseClient;
+  accountId: string;
   /** Sender-of-record for NOT NULL user_id FKs (the account owner). */
-  ownerUserId: string
+  ownerUserId: string;
   /** False → inbound media is not stored (renders captions only). */
-  mirrorInboundMedia: boolean
+  mirrorInboundMedia: boolean;
   /** Inbound media downloader + bucket writer. */
-  storeMedia: (msg: WAMessage) => Promise<string | null>
+  storeMedia: (msg: WAMessage) => Promise<string | null>;
 }
 
 // ---------------------------------------------------------------------------
@@ -43,12 +44,12 @@ export interface PipelineDeps {
 
 /** Local part of a user jid as digits ('15551234567'). */
 export function jidDigits(jid: string): string {
-  return jid.split('@')[0].split(':')[0].replace(/\D/g, '')
+  return jid.split('@')[0].split(':')[0].replace(/\D/g, '');
 }
 
 export interface MappedInbound {
-  message: WhatsAppMessage
-  contact: WaContactPayload
+  message: WhatsAppMessage;
+  contact: WaContactPayload;
 }
 
 /**
@@ -57,138 +58,139 @@ export interface MappedInbound {
  * send path already persists).
  */
 export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
-  if (msg.key.fromMe) return null
-  if (!msg.key.remoteJid) return null
+  if (msg.key.fromMe) return null;
+  if (!msg.key.remoteJid) return null;
 
-  const remoteJid = jidNormalizedUser(msg.key.remoteJid)
-  const group = isJidGroup(remoteJid)
+  const remoteJid = jidNormalizedUser(msg.key.remoteJid);
+  const group = isJidGroup(remoteJid);
 
   const identityBase = {
     id: msg.key.id ?? '',
     timestamp: String(msg.messageTimestamp ?? Math.floor(Date.now() / 1000)),
-  }
+  };
 
-  const content = normalizeMessageContent(msg.message)
-  const contentType = content ? getContentType(content) : undefined
+  const content = normalizeMessageContent(msg.message);
+  const contentType = content ? getContentType(content) : undefined;
 
   if (!contentType || !content) {
-    return null
+    return null;
   }
 
-  const ctx = contextInfoOf(content as unknown as Record<string, unknown>)
+  const ctx = contextInfoOf(content as unknown as Record<string, unknown>);
 
-  const envelope: WhatsAppMessage = { ...identityBase, type: 'text' }
+  const envelope: WhatsAppMessage = { ...identityBase, type: 'text' };
   const contact: WaContactPayload = group
     ? { user_id: remoteJid, profile: {} }
-    : { wa_id: jidDigits(remoteJid), profile: {} }
+    : { wa_id: jidDigits(remoteJid), profile: {} };
 
-  const m = content as unknown as Record<string, any>
+  const m = content as unknown as Record<string, any>;
 
   switch (contentType) {
     case 'conversation': {
-      envelope.type = 'text'
-      envelope.text = { body: String(m.conversation ?? '') }
-      break
+      envelope.type = 'text';
+      envelope.text = { body: String(m.conversation ?? '') };
+      break;
     }
     case 'extendedTextMessage': {
-      const e = (m.extendedTextMessage ?? {}) as Record<string, any>
-      envelope.type = 'text'
-      envelope.text = { body: String(e.text ?? '') }
-      break
+      const e = (m.extendedTextMessage ?? {}) as Record<string, any>;
+      envelope.type = 'text';
+      envelope.text = { body: String(e.text ?? '') };
+      break;
     }
     case 'imageMessage': {
-      envelope.type = 'image'
-      const img = (m.imageMessage ?? {}) as Record<string, any>
+      envelope.type = 'image';
+      const img = (m.imageMessage ?? {}) as Record<string, any>;
       envelope.image = {
         id: msg.key.id ?? '',
         mime_type: String(img.mimetype ?? 'image/jpeg'),
         caption: img.caption || undefined,
-      }
-      break
+      };
+      break;
     }
     case 'videoMessage': {
-      envelope.type = 'video'
-      const vid = (m.videoMessage ?? {}) as Record<string, any>
+      envelope.type = 'video';
+      const vid = (m.videoMessage ?? {}) as Record<string, any>;
       envelope.video = {
         id: msg.key.id ?? '',
         mime_type: String(vid.mimetype ?? 'video/mp4'),
         caption: vid.caption || undefined,
-      }
-      break
+      };
+      break;
     }
     case 'documentMessage': {
-      envelope.type = 'document'
-      const doc = (m.documentMessage ?? {}) as Record<string, any>
+      envelope.type = 'document';
+      const doc = (m.documentMessage ?? {}) as Record<string, any>;
       envelope.document = {
         id: msg.key.id ?? '',
         mime_type: String(doc.mimetype ?? 'application/octet-stream'),
         filename: doc.title || doc.filename || undefined,
         caption: doc.caption || undefined,
-      }
-      break
+      };
+      break;
     }
     case 'audioMessage': {
-      envelope.type = 'audio'
-      const aud = (m.audioMessage ?? {}) as Record<string, any>
+      envelope.type = 'audio';
+      const aud = (m.audioMessage ?? {}) as Record<string, any>;
       envelope.audio = {
         id: msg.key.id ?? '',
         mime_type: String(aud.mimetype ?? 'audio/ogg'),
-      }
-      break
+      };
+      break;
     }
     case 'stickerMessage': {
-      envelope.type = 'sticker'
-      const st = (m.stickerMessage ?? {}) as Record<string, any>
+      envelope.type = 'sticker';
+      const st = (m.stickerMessage ?? {}) as Record<string, any>;
       envelope.sticker = {
         id: msg.key.id ?? '',
         mime_type: String(st.mimetype ?? 'image/webp'),
-      }
-      break
+      };
+      break;
     }
     case 'locationMessage': {
-      envelope.type = 'location'
-      const loc = (m.locationMessage ?? {}) as Record<string, any>
+      envelope.type = 'location';
+      const loc = (m.locationMessage ?? {}) as Record<string, any>;
       envelope.location = {
         latitude: Number(loc.degreesLatitude ?? 0),
         longitude: Number(loc.degreesLongitude ?? 0),
         name: loc.name || undefined,
         address: loc.address || undefined,
-      }
-      break
+      };
+      break;
     }
     case 'reactionMessage': {
       const reaction = (m.reactionMessage ?? {}) as {
-        key?: { id?: string }; text?: string
-      }
-      if (!reaction.key?.id) return null
-      envelope.type = 'reaction'
+        key?: { id?: string };
+        text?: string;
+      };
+      if (!reaction.key?.id) return null;
+      envelope.type = 'reaction';
       envelope.reaction = {
         message_id: reaction.key.id,
         emoji: reaction.text ?? '',
-      }
-      break
+      };
+      break;
     }
     case 'buttonsResponseMessage': {
       const b = (m.buttonsResponseMessage ?? {}) as {
-        selectedButtonId?: string
-        selectedDisplayText?: string
-      }
-      envelope.type = 'interactive'
+        selectedButtonId?: string;
+        selectedDisplayText?: string;
+      };
+      envelope.type = 'interactive';
       envelope.interactive = {
         type: 'button_reply',
         button_reply: {
           id: b.selectedButtonId || b.selectedDisplayText || '',
           title: b.selectedDisplayText || b.selectedButtonId || '',
         },
-      }
-      break
+      };
+      break;
     }
     case 'listResponseMessage': {
       const l = (m.listResponseMessage ?? {}) as {
-        title?: string
-        singleSelectReply?: { selectedRowId?: string }
-      }
-      envelope.type = 'interactive'
+        title?: string;
+        singleSelectReply?: { selectedRowId?: string };
+      };
+      envelope.type = 'interactive';
       envelope.interactive = {
         type: 'list_reply',
         list_reply: {
@@ -196,51 +198,54 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
           title: l.title || '',
           description: undefined,
         },
-      }
-      break
+      };
+      break;
     }
     case 'templateButtonReplyMessage': {
       const t = (m.templateButtonReplyMessage ?? {}) as {
-        selectedId?: string
-        selectedDisplayText?: string
-      }
-      envelope.type = 'button'
+        selectedId?: string;
+        selectedDisplayText?: string;
+      };
+      envelope.type = 'button';
       envelope.button = {
         text: t.selectedDisplayText || undefined,
         payload: t.selectedId || undefined,
-      }
-      break
+      };
+      break;
     }
     default: {
       // Polls, contacts, view-once wrappers beyond the normalize step,
       // newsletters … — keep the reason, exactly like Meta's
       // `type: 'unsupported'` deliveries (the pipeline persists the
       // title and moves on).
-      envelope.type = 'unsupported'
-      envelope.errors = [
-        { code: 0, title: String(contentType) },
-      ]
-      break
+      envelope.type = 'unsupported';
+      envelope.errors = [{ code: 0, title: String(contentType) }];
+      break;
     }
   }
 
   if (ctx?.stanzaId) {
-    envelope.context = { id: ctx.stanzaId }
+    envelope.context = { id: ctx.stanzaId };
   }
 
-  return { message: envelope, contact }
+  return { message: envelope, contact };
 }
 
 function contextInfoOf(
-  content: Record<string, unknown>,
+  content: Record<string, unknown>
 ): { stanzaId?: string } | undefined {
   for (const value of Object.values(content)) {
-    if (value && typeof value === 'object' && 'contextInfo' in (value as object)) {
-      const ctx = (value as { contextInfo?: { stanzaId?: string } }).contextInfo
-      return ctx ?? undefined
+    if (
+      value &&
+      typeof value === 'object' &&
+      'contextInfo' in (value as object)
+    ) {
+      const ctx = (value as { contextInfo?: { stanzaId?: string } })
+        .contextInfo;
+      return ctx ?? undefined;
     }
   }
-  return undefined
+  return undefined;
 }
 
 /**
@@ -251,17 +256,22 @@ function contextInfoOf(
  */
 export function mapReceipt(
   key: WAMessageKey,
-  receipt: MessageUserReceipt,
-): { id: string; status: string; timestamp: string; recipient_id: string } | null {
-  if (!key.id || !key.remoteJid) return null
-  const recipient = jidDigits(receipt.userJid ?? key.remoteJid)
+  receipt: MessageUserReceipt
+): {
+  id: string;
+  status: string;
+  timestamp: string;
+  recipient_id: string;
+} | null {
+  if (!key.id || !key.remoteJid) return null;
+  const recipient = jidDigits(receipt.userJid ?? key.remoteJid);
   if (receipt.readTimestamp) {
     return {
       id: key.id,
       status: 'read',
       timestamp: secondsOf(receipt.readTimestamp),
       recipient_id: recipient,
-    }
+    };
   }
   if (receipt.playedTimestamp) {
     return {
@@ -269,7 +279,7 @@ export function mapReceipt(
       status: 'read',
       timestamp: secondsOf(receipt.playedTimestamp),
       recipient_id: recipient,
-    }
+    };
   }
   if (receipt.receiptTimestamp) {
     return {
@@ -277,14 +287,16 @@ export function mapReceipt(
       status: 'delivered',
       timestamp: secondsOf(receipt.receiptTimestamp),
       recipient_id: recipient,
-    }
+    };
   }
-  return null
+  return null;
 }
 
-function secondsOf(value: number | { toNumber(): number } | null | undefined): string {
-  const n = typeof value === 'number' ? value : (value?.toNumber?.() ?? 0)
-  return String(Math.floor(n > 1e12 ? n / 1000 : n))
+function secondsOf(
+  value: number | { toNumber(): number } | null | undefined
+): string {
+  const n = typeof value === 'number' ? value : (value?.toNumber?.() ?? 0);
+  return String(Math.floor(n > 1e12 ? n / 1000 : n));
 }
 
 // ---------------------------------------------------------------------------
@@ -293,37 +305,40 @@ function secondsOf(value: number | { toNumber(): number } | null | undefined): s
 
 export interface InboundPipeline {
   /** Bind a fresh socket (called by the engine for every socket). */
-  bind(sock: WASocket): void
+  bind(sock: WASocket): void;
 }
 
 export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
-  const names = new Map<string, string>()
-  const groupSubjects = new Map<string, string>()
+  const names = new Map<string, string>();
+  const groupSubjects = new Map<string, string>();
 
   async function persistInbound(msg: WAMessage): Promise<void> {
-    const mapped = mapInboundMessage(msg)
-    if (!mapped) return
+    const mapped = mapInboundMessage(msg);
+    if (!mapped) return;
 
-    const remoteJid = jidNormalizedUser(msg.key.remoteJid ?? '')
-    const isGroup = isJidGroup(remoteJid)
+    // Keep the raw protocol message for reply quoting (send.ts).
+    rememberMessageForQuote(msg);
+
+    const remoteJid = jidNormalizedUser(msg.key.remoteJid ?? '');
+    const isGroup = isJidGroup(remoteJid);
 
     // Fill display name from the caches (1:1 profile name, group
     // subject). Best-effort — the pipeline tolerates blank names.
     if (isGroup) {
-      const subject = groupSubjects.get(remoteJid)
-      if (subject) mapped.contact.profile = { name: subject }
+      const subject = groupSubjects.get(remoteJid);
+      if (subject) mapped.contact.profile = { name: subject };
     } else {
-      const name = names.get(remoteJid)
-      if (name) mapped.contact.profile = { name }
+      const name = names.get(remoteJid);
+      if (name) mapped.contact.profile = { name };
     }
 
     // Inbound media: download + decrypt + store, then hand the
     // pipeline a durable URL on the envelope.
-    const shape = mediaShape(mapped.message)
+    const shape = mediaShape(mapped.message);
     if (shape && deps.mirrorInboundMedia) {
-      const url = await deps.storeMedia(msg)
+      const url = await deps.storeMedia(msg);
       if (url) {
-        shape.url = url
+        shape.url = url;
       }
     }
 
@@ -337,18 +352,18 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
         // Zero: the worker never talks to a provider CDN; with a
         // worker-provided url the pipeline skips that path entirely.
         '',
-        deps.mirrorInboundMedia,
-      )
+        deps.mirrorInboundMedia
+      );
       log('info', 'inbound:message_persisted', {
         messageId: mapped.message.id,
         type: mapped.message.type,
         group: isGroup,
-      })
+      });
     } catch (err) {
       log('error', 'inbound:pipeline_failed', {
         messageId: mapped.message.id,
         error: err instanceof Error ? err.message : String(err),
-      })
+      });
     }
   }
 
@@ -358,57 +373,57 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
       sock.ev.on('contacts.upsert', (contacts: Contact[]) => {
         for (const c of contacts) {
           if (c.id && c.name) {
-            names.set(jidNormalizedUser(c.id), c.name)
+            names.set(jidNormalizedUser(c.id), c.name);
           }
         }
-      })
+      });
       sock.ev.on('chats.upsert', (chats) => {
         for (const chat of chats) {
           if (chat.id && isJidGroup(chat.id) && chat.name) {
-            groupSubjects.set(jidNormalizedUser(chat.id), chat.name)
+            groupSubjects.set(jidNormalizedUser(chat.id), chat.name);
           }
         }
-      })
+      });
       sock.ev.on('groups.upsert', (groups: GroupMetadata[]) => {
         for (const g of groups) {
           if (g.id && g.subject) {
-            groupSubjects.set(jidNormalizedUser(g.id), g.subject)
+            groupSubjects.set(jidNormalizedUser(g.id), g.subject);
           }
         }
-      })
+      });
       sock.ev.on('groups.update', (groups: Partial<GroupMetadata>[]) => {
         for (const g of groups) {
           if (g.id && g.subject) {
-            groupSubjects.set(jidNormalizedUser(g.id), g.subject)
+            groupSubjects.set(jidNormalizedUser(g.id), g.subject);
           }
         }
-      })
+      });
 
       sock.ev.on('messages.upsert', ({ messages }) => {
         for (const msg of messages) {
-          void persistInbound(msg)
+          void persistInbound(msg);
         }
-      })
+      });
 
       // Receipts for OUR outbound messages → status pipeline.
       sock.ev.on('message-receipt.update', (updates) => {
         for (const { key, receipt } of updates) {
-          const status = mapReceipt(key, receipt)
-          if (!status) continue
+          const status = mapReceipt(key, receipt);
+          if (!status) continue;
           void applyStatusUpdate(deps.db, status, deps.accountId).catch((err) =>
             log('error', 'inbound:status_failed', {
               messageId: status.id,
               error: err instanceof Error ? err.message : String(err),
-            }),
-          )
+            })
+          );
         }
-      })
+      });
 
       // Reactions to OUR outbound messages.
       sock.ev.on('messages.reaction', (reactions) => {
         for (const { key, reaction } of reactions) {
-          if (!reaction || !key.remoteJid) continue
-          const remoteJid = jidNormalizedUser(key.remoteJid)
+          if (!reaction || !key.remoteJid) continue;
+          const remoteJid = jidNormalizedUser(key.remoteJid);
           const envelope: WhatsAppMessage = {
             id: key.id ?? '',
             timestamp: String(Math.floor(Date.now() / 1000)),
@@ -417,11 +432,11 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
               message_id: reaction.key?.id ?? '',
               emoji: reaction.text ?? '',
             },
-          }
-          void envelope
+          };
+          void envelope;
           const contact: WaContactPayload = isJidGroup(remoteJid)
             ? { user_id: remoteJid, profile: {} }
-            : { wa_id: jidDigits(remoteJid), profile: {} }
+            : { wa_id: jidDigits(remoteJid), profile: {} };
           void processMessage(
             deps.db,
             envelope,
@@ -429,21 +444,27 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
             deps.accountId,
             deps.ownerUserId,
             '',
-            deps.mirrorInboundMedia,
+            deps.mirrorInboundMedia
           ).catch((err) =>
             log('error', 'inbound:reaction_failed', {
               messageId: envelope.id,
               error: err instanceof Error ? err.message : String(err),
-            }),
-          )
+            })
+          );
         }
-      })
+      });
     },
-  }
+  };
 }
 
-type MediaEnvelopeShape = { url?: string } | undefined
+type MediaEnvelopeShape = { url?: string } | undefined;
 
 function mediaShape(message: WhatsAppMessage): MediaEnvelopeShape {
-  return message.image ?? message.video ?? message.document ?? message.audio ?? message.sticker
+  return (
+    message.image ??
+    message.video ??
+    message.document ??
+    message.audio ??
+    message.sticker
+  );
 }
