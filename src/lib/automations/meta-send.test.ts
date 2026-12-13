@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// engineSendTemplate through the messaging seam: MESSAGING_PROVIDER
+// defaults to the worker, so the send surfaces as a POST to the
+// worker's /send with the resolved-template SendRequest (kind + text +
+// mediaUrl resolved pre-adapter, plus the template passthrough). The
+// fake db serves the template rows; global fetch is the worker wire.
 
 const state = vi.hoisted(() => ({
   templateRows: [] as unknown[],
   insertedMessage: null as Record<string, unknown> | null,
-}))
-
-vi.mock('@/lib/whatsapp/encryption', () => ({
-  decrypt: (v: string) => v,
-}))
+}));
 
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({
@@ -17,48 +19,57 @@ vi.mock('./admin-client', () => ({
         eq: () => builder,
         update: () => builder,
         insert: (row: Record<string, unknown>) => {
-          if (table === 'messages') state.insertedMessage = row
-          return builder
+          if (table === 'messages') state.insertedMessage = row;
+          return builder;
         },
         maybeSingle: async () => {
           if (table === 'contacts') {
-            return { data: { id: 'ct-1', phone: '15551234567', wa_user_id: null }, error: null }
+            return {
+              data: { id: 'ct-1', phone: '15551234567', wa_user_id: null },
+              error: null,
+            };
           }
-          if (table === 'conversations') return { data: { id: 'cv-1' }, error: null }
-          return { data: null, error: null }
+          if (table === 'conversations')
+            return { data: { id: 'cv-1' }, error: null };
+          return { data: null, error: null };
         },
         single: async () => {
-          if (table === 'whatsapp_config') {
-            return { data: { phone_number_id: 'pn-1', access_token: 'token' }, error: null }
+          if (table === 'whatsapp_connection_state') {
+            return { data: { me: '9779812345678' }, error: null };
           }
-          return { data: null, error: null }
+          return { data: null, error: null };
         },
         then: (resolve: (r: { data: unknown; error: null }) => unknown) =>
           resolve({
             data: table === 'message_templates' ? state.templateRows : null,
             error: null,
           }),
-      }
-      return builder
+      };
+      return builder;
     },
   }),
-}))
+}));
 
-import { engineSendTemplate } from './meta-send'
+import { engineSendTemplate } from './meta-send';
 
-type FetchResult = { ok: boolean; json: () => Promise<unknown> }
-
-const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<FetchResult>>(
-  async () => ({
+const fetchMock = vi.fn(
+  async (
+    url: string,
+    init?: RequestInit
+  ): Promise<{ ok: boolean; json: () => Promise<unknown> }> => ({
     ok: true,
-    json: async () => ({ messages: [{ id: 'wamid.auto' }] }),
-  }),
-)
+    json: async () => ({ providerMessageId: 'WAMID.AUTO' }),
+  })
+);
 
-function sentTemplate(): Record<string, unknown> {
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-  const init = fetchMock.mock.calls[0][1]
-  return JSON.parse(String(init?.body)).template
+/** The SendRequest the worker received (single call asserted). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function sentRequest(): Record<string, any> {
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:4000/send');
+  const init = fetchMock.mock.calls[0][1]!;
+  expect(init?.method).toBe('POST');
+  return JSON.parse(String(init?.body));
 }
 
 const BASE_ROW = {
@@ -69,7 +80,7 @@ const BASE_ROW = {
   language: 'en_US',
   body_text: 'Your order {{1}} ships on {{2}}',
   created_at: '2026-01-01T00:00:00Z',
-}
+};
 
 const SEND_ARGS = {
   accountId: 'acct-1',
@@ -79,29 +90,22 @@ const SEND_ARGS = {
   templateName: 'order_update',
   language: 'en_US',
   params: ['A123', 'Friday'],
-}
-
-const BODY_COMPONENT = {
-  type: 'body',
-  parameters: [
-    { type: 'text', text: 'A123' },
-    { type: 'text', text: 'Friday' },
-  ],
-}
+};
 
 beforeEach(() => {
-  state.templateRows = []
-  state.insertedMessage = null
-  vi.stubGlobal('fetch', fetchMock)
-})
+  state.templateRows = [];
+  state.insertedMessage = null;
+  vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockClear();
+});
 
 afterEach(() => {
-  vi.unstubAllGlobals()
-})
+  vi.unstubAllGlobals();
+});
 
-describe('engineSendTemplate — header component', () => {
+describe('engineSendTemplate — resolved content on the worker wire', () => {
   it.each(['image', 'video', 'document'] as const)(
-    'sends the stored %s header as a header parameter',
+    'resolves a %s header to that send kind + media URL',
     async (headerType) => {
       state.templateRows = [
         {
@@ -109,85 +113,72 @@ describe('engineSendTemplate — header component', () => {
           header_type: headerType,
           header_media_url: `https://cdn.example.com/header.${headerType}`,
         },
-      ]
+      ];
 
-      await engineSendTemplate(SEND_ARGS)
+      await engineSendTemplate(SEND_ARGS);
 
-      expect(sentTemplate()).toEqual({
+      const req = sentRequest();
+      expect(req).toMatchObject({
+        accountId: 'acct-1',
+        to: '15551234567',
+        kind: headerType,
+        mediaUrl: `https://cdn.example.com/header.${headerType}`,
+        text: 'Your order A123 ships on Friday',
+      });
+      expect(req.template).toMatchObject({
         name: 'order_update',
-        language: { code: 'en_US' },
-        components: [
-          {
-            type: 'header',
-            parameters: [
-              {
-                type: headerType,
-                [headerType]: { link: `https://cdn.example.com/header.${headerType}` },
-              },
-            ],
-          },
-          BODY_COMPONENT,
-        ],
-      })
+        language: 'en_US',
+        params: ['A123', 'Friday'],
+      });
       expect(state.insertedMessage?.media_url).toBe(
-        `https://cdn.example.com/header.${headerType}`,
-      )
-    },
-  )
+        `https://cdn.example.com/header.${headerType}`
+      );
+    }
+  );
 
-  it('fails before calling Meta when a text header variable has no value', async () => {
-    state.templateRows = [
-      { ...BASE_ROW, header_type: 'text', header_content: 'Hi {{1}}' },
-    ]
+  it('sends a header-less template as text with the rendered body', async () => {
+    state.templateRows = [BASE_ROW];
 
-    await expect(engineSendTemplate(SEND_ARGS)).rejects.toThrow(
-      /Header text variable \{\{1\}\} requires a value/,
-    )
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+    await engineSendTemplate(SEND_ARGS);
 
-  it('sends no header component for a static text header', async () => {
-    state.templateRows = [
-      { ...BASE_ROW, header_type: 'text', header_content: 'Order update' },
-    ]
-
-    await engineSendTemplate(SEND_ARGS)
-
-    expect(sentTemplate().components).toEqual([BODY_COMPONENT])
-  })
-})
-
-describe('engineSendTemplate — templates without a header keep their payload', () => {
-  it('sends only the body component for a header-less template', async () => {
-    state.templateRows = [BASE_ROW]
-
-    await engineSendTemplate(SEND_ARGS)
-
-    expect(sentTemplate()).toEqual({
+    const req = sentRequest();
+    expect(req).toMatchObject({
+      kind: 'text',
+      text: 'Your order A123 ships on Friday',
+      mediaUrl: null,
+    });
+    expect(req.template).toMatchObject({
       name: 'order_update',
-      language: { code: 'en_US' },
-      components: [BODY_COMPONENT],
-    })
-  })
+      language: 'en_US',
+    });
+  });
 
-  it('sends no components for a fully static template', async () => {
-    state.templateRows = [{ ...BASE_ROW, body_text: 'Thanks for your order' }]
+  it('sends a fully static template with no params', async () => {
+    state.templateRows = [{ ...BASE_ROW, body_text: 'Static promo copy' }];
 
-    await engineSendTemplate({ ...SEND_ARGS, params: [] })
+    await engineSendTemplate({ ...SEND_ARGS, params: undefined });
 
-    expect(sentTemplate()).toEqual({
+    const req = sentRequest();
+    expect(req).toMatchObject({
+      kind: 'text',
+      text: 'Static promo copy',
+    });
+    expect(req.template.params).toEqual([]);
+  });
+
+  it('keeps the passthrough (row null) when the account has no local row', async () => {
+    state.templateRows = [];
+
+    await engineSendTemplate(SEND_ARGS);
+
+    const req = sentRequest();
+    expect(req.kind).toBe('text');
+    expect(req.text).toBeNull();
+    expect(req.template).toMatchObject({
       name: 'order_update',
-      language: { code: 'en_US' },
-    })
-  })
-
-  it('falls back to the body-only payload when the account has no local row', async () => {
-    await engineSendTemplate(SEND_ARGS)
-
-    expect(sentTemplate()).toEqual({
-      name: 'order_update',
-      language: { code: 'en_US' },
-      components: [BODY_COMPONENT],
-    })
-  })
-})
+      language: 'en_US',
+      params: ['A123', 'Friday'],
+      row: null,
+    });
+  });
+});

@@ -6,15 +6,15 @@
 // the same sink so protocol logs and worker logs interleave in one
 // format. QR content is NEVER logged (D-005/D-006).
 
-import type { ILogger } from '@whiskeysockets/baileys/lib/Utils/logger.js'
+import type { ILogger } from '@whiskeysockets/baileys/lib/Utils/logger.js';
 
-export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error'
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
 
 export interface LogEntry {
-  ts: string
-  level: LogLevel
-  event: string
-  [key: string]: unknown
+  ts: string;
+  level: LogLevel;
+  event: string;
+  [key: string]: unknown;
 }
 
 const LEVEL_ORDER: Record<LogLevel, number> = {
@@ -23,11 +23,11 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
   info: 30,
   warn: 40,
   error: 50,
-}
+};
 
-const RING_CAPACITY = 200
+const RING_CAPACITY = 200;
 
-const ring: LogEntry[] = []
+const ring: LogEntry[] = [];
 
 /** Sensitive fields that must never reach a log line. */
 const REDACTED_KEYS = new Set([
@@ -44,45 +44,49 @@ const REDACTED_KEYS = new Set([
   'video',
   'audio',
   'document',
-])
+]);
 
 function redact(obj: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
     if (REDACTED_KEYS.has(key)) {
-      out[key] = '[redacted]'
+      out[key] = '[redacted]';
     } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-      out[key] = redact(value as Record<string, unknown>)
+      out[key] = redact(value as Record<string, unknown>);
     } else {
-      out[key] = value
+      out[key] = value;
     }
   }
-  return out
+  return out;
 }
 
-let minLevel: LogLevel = 'info'
+let minLevel: LogLevel = 'info';
 
 export function setLogLevel(level: LogLevel): void {
-  minLevel = level
+  minLevel = level;
 }
 
 export function recentLogs(): LogEntry[] {
-  return [...ring]
+  return [...ring];
 }
 
-export function log(level: LogLevel, event: string, fields: Record<string, unknown> = {}): void {
+export function log(
+  level: LogLevel,
+  event: string,
+  fields: Record<string, unknown> = {}
+): void {
   const entry: LogEntry = {
     ts: new Date().toISOString(),
     level,
     event,
     ...redact(fields),
-  }
+  };
   if (LEVEL_ORDER[level] >= LEVEL_ORDER[minLevel]) {
-    process.stdout.write(JSON.stringify(entry) + '\n')
+    process.stdout.write(JSON.stringify(entry) + '\n');
   }
-  ring.push(entry)
+  ring.push(entry);
   if (ring.length > RING_CAPACITY) {
-    ring.splice(0, ring.length - RING_CAPACITY)
+    ring.splice(0, ring.length - RING_CAPACITY);
   }
 }
 
@@ -92,19 +96,24 @@ export function log(level: LogLevel, event: string, fields: Record<string, unkno
  * WORKER_DEBUG=true. `child()` is how Baileys namespaces its loggers.
  */
 export function baileysLogger(debug: boolean): ILogger {
-  const level: LogLevel = debug ? 'debug' : 'warn'
-  const emit = (lvl: LogLevel) => (obj: unknown, msg?: unknown, ...args: unknown[]) => {
-    // pino call shape: (mergeObject, message, ...interpolation)
-    const fields: Record<string, unknown> =
-      obj && typeof obj === 'object' && !Array.isArray(obj)
-        ? { ...(obj as Record<string, unknown>) }
-        : {}
-    const message = typeof msg === 'string' ? msg : typeof obj === 'string' ? obj : ''
-    log(lvl, `baileys:${message || 'log'}`, {
-      ...fields,
-      ...(args.length && typeof args[0] === 'string' ? { detail: args[0] } : {}),
-    })
-  }
+  const level: LogLevel = debug ? 'debug' : 'warn';
+  const emit =
+    (lvl: LogLevel) =>
+    (obj: unknown, msg?: unknown, ...args: unknown[]) => {
+      // pino call shape: (mergeObject, message, ...interpolation)
+      const fields: Record<string, unknown> =
+        obj && typeof obj === 'object' && !Array.isArray(obj)
+          ? { ...(obj as Record<string, unknown>) }
+          : {};
+      const message =
+        typeof msg === 'string' ? msg : typeof obj === 'string' ? obj : '';
+      log(lvl, `baileys:${message || 'log'}`, {
+        ...fields,
+        ...(args.length && typeof args[0] === 'string'
+          ? { detail: args[0] }
+          : {}),
+      });
+    };
   const l = {
     level,
     trace: emit('trace'),
@@ -113,6 +122,6 @@ export function baileysLogger(debug: boolean): ILogger {
     warn: emit('warn'),
     error: emit('error'),
     child: () => baileysLogger(debug),
-  }
-  return l as unknown as ILogger
+  };
+  return l as unknown as ILogger;
 }

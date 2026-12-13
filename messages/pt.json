@@ -2751,7 +2751,6 @@
       "conversationNotFound": "Conversa não encontrada",
       "failedToLoadConversation": "Falha ao carregar a conversa",
       "whatsappNotConfigured": "WhatsApp não configurado",
-      "whatsappNotConfiguredDot": "WhatsApp não configurado.",
       "whatsappNotConfiguredSetup": "WhatsApp não configurado. Configure sua integração com o WhatsApp primeiro.",
       "unknownError": "Erro desconhecido",
       "invalidRequestBody": "Corpo da requisição inválido",

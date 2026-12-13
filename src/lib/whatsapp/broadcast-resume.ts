@@ -235,14 +235,15 @@ export async function planBroadcastResume(
     );
   }
 
-  // Config presence (fail fast — the messaging adapter re-reads the
-  // row at send time; this keeps the same actionable synchronous error).
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('account_id')
+  // Paired-number presence (fail fast — the messaging adapter checks
+  // again at send time; this gives the caller a synchronous, actionable
+  // error instead of a not_paired failure per recipient).
+  const { data: connection } = await db
+    .from('whatsapp_connection_state')
+    .select('me')
     .eq('account_id', accountId)
     .single();
-  if (configError || !config) {
+  if (!connection?.me) {
     throw new BroadcastError(
       'whatsapp_not_configured',
       'WhatsApp not configured. Please set up your WhatsApp integration first.',

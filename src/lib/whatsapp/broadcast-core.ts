@@ -115,15 +115,15 @@ export async function createBroadcast(
     );
   }
 
-  // Config presence (fail fast — the messaging adapter re-reads the row
-  // at send time; this check gives the caller a synchronous, actionable
+  // Paired-number presence (fail fast — the messaging adapter checks
+  // again at send time; this gives the caller a synchronous, actionable
   // error instead of a not_paired failure per recipient).
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('account_id')
+  const { data: connection } = await db
+    .from('whatsapp_connection_state')
+    .select('me')
     .eq('account_id', accountId)
     .single();
-  if (configError || !config) {
+  if (!connection?.me) {
     throw new BroadcastError(
       'whatsapp_not_configured',
       'WhatsApp not configured. Please set up your WhatsApp integration first.',
@@ -283,7 +283,8 @@ export async function deliverBroadcast(
   const adapterKind: SendKind =
     resolvedMedia &&
     (plan.templateRow?.header_type === 'image' ||
-      plan.templateRow?.header_type === 'video')
+      plan.templateRow?.header_type === 'video' ||
+      plan.templateRow?.header_type === 'document')
       ? (plan.templateRow!.header_type as SendKind)
       : 'text';
 

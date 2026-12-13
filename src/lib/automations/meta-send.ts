@@ -149,7 +149,8 @@ async function sendViaMeta(
     input.kind === 'template' &&
     resolvedTemplateMedia &&
     (templateRow?.header_type === 'image' ||
-      templateRow?.header_type === 'video')
+      templateRow?.header_type === 'video' ||
+      templateRow?.header_type === 'document')
       ? (templateRow!.header_type as SendKind)
       : 'text';
 

@@ -6,7 +6,7 @@
 
 ## Current phase
 
-**PHASE 3 — IN PROGRESS (8 of 14 tasks), session 6 (= conversation session "CONTINUE" #1).** Sessions 2–3
+**PHASE 3 — COMPLETE (14 of 14 tasks), 2026-12-13.** Sessions 2–3
 built the adapter seam (P2-01…P2-05); session 5 finished the phase:
 P2-06 (transport-dead feature removal — template lifecycle, WABA
 pairing, registration, phone health; templates are now LOCAL content
@@ -26,10 +26,15 @@ exit 0). Session 6 added: quote/reply in the send adapter, engine
 integration + server contract + app route tests (45 worker-side tests
 total), the live QR pairing UI (scan screen + polling + logout/reset,
 pair route mints the PNG data URL), the eslint src→worker import
-guard and WORKER_* env documentation. MESSAGING_PROVIDER default
-still 'meta' — the flip ships atomically with the P3-11 Meta
-deletion. **Next: PHASE 3 exit** per HANDOFF.md "Session 8
-instructions" (flip + Meta deletion + migration 072 + grep gate).
+guard and WORKER_* env documentation. Session 7 (this one) executed the full Phase 3 exit: MESSAGING_
+PROVIDER default flipped to 'worker', the entire Meta transport
+deleted (meta-api, MetaAdapter, webhook route, WABA/registration
+helpers, typing indicator, CDN media proxy), migration 072 dropped
+whatsapp_config + template Meta columns with the mirror setting
+moved to whatsapp_connection_state, and every send path fail-fasts
+on the worker-owned state row. Gates: tsc clean, 158 files
+1695/1695, lint 0 errors, build green, grep gate clean.
+**Next: PHASE 4** per TASKS.md P4-xx (CRM integration polish).
 
 Milestone: every WhatsApp send in the product (composer, automations,
 flows, broadcasts, public API, MCP) now goes through the

@@ -121,6 +121,18 @@ Key behavioral verifications:
 | 6 | `npm run build` | PASS | exit 0 |
 | 7 | `npm run worker` boot smoke | NOT RUN | still pending a Supabase-backed stack; engine lifecycle covered by fake-socket tests |
 
+## Session 8 — Phase 3 exit: transport swap (2026-12-13)
+
+| # | Command | Result | Notes |
+|---|---------|--------|-------|
+| 1 | `npx tsc --noEmit` | PASS | clean after the full Meta deletion |
+| 2 | `npm test` (full) | PASS | 158 files, **1695/1695** — send-path suites rewritten to the worker wire (global fetch stubs assert POST /send SendRequests); meta-api/webhook/template-lifecycle/typing suites deleted with their features |
+| 3 | `npm run lint` | PASS | 0 errors, 51 warnings (pre-existing set; per-line no-explicit-any disables follow repo convention) |
+| 4 | `npm run build` | PASS | exit 0 |
+| 5 | grep gate: `graph.facebook.com\|META_\|waba\|verify_token` in src/ + worker/ | PASS | zero hits (allow-listed migration history + disclosure docs only) |
+| 6 | migration-integrity test | PASS | after teaching the table-set builder to honor DROP TABLE (whatsapp_config correctly leaves the redeem guard with 072) |
+| 7 | `npm run worker` boot | NOT RUN | still the first task of the next session (needs a Supabase stack) |
+
 ## TEST G — real WhatsApp device acceptance
 
 **PENDING.** No real WhatsApp account was used in any session so far. Results

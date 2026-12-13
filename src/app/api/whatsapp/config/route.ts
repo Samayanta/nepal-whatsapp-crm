@@ -83,25 +83,19 @@ export async function GET() {
       );
     }
 
-    // whatsapp_config still carries the mirror setting until Phase 3
-    // exit (migration 072) — read it with the member's own client so
-    // RLS tenancy applies.
-    const { data: config } = await supabase
-      .from('whatsapp_config')
-      .select('mirror_inbound_media')
-      .eq('account_id', accountId)
-      .maybeSingle();
-    // Undefined on a row read before migration 039 — treat that as on,
-    // matching the inbound pipeline's own default.
-    const mirrorInboundMedia = config?.mirror_inbound_media !== false;
-
+    // whatsapp_connection_state is worker-owned (migration 070);
+    // members read it via RLS. The mirror setting lives here since 072.
     const { data: state, error: stateError } = await supabase
       .from('whatsapp_connection_state')
       .select(
-        'state, me, display_name, reconnects, last_connected_at, last_error_code, last_error_message'
+        'state, me, display_name, reconnects, last_connected_at, last_error_code, last_error_message, mirror_inbound_media'
       )
       .eq('account_id', accountId)
       .maybeSingle();
+
+    // Undefined until 072 backfills / first write — default ON, the
+    // same default the inbound path applies.
+    const mirrorInboundMedia = state?.mirror_inbound_media !== false;
 
     if (stateError) {
       console.error('Error reading whatsapp_connection_state:', stateError);
@@ -193,40 +187,24 @@ export async function POST(request: Request) {
       );
     }
 
-    // Upsert: keep the existing row (it may still hold the interim
-    // Meta transport's credentials until Phase 3 exit) and only flip
-    // the setting; create a bare row when none exists yet.
-    const { data: existing } = await supabaseAdmin()
-      .from('whatsapp_config')
-      .select('id')
-      .eq('account_id', accountId)
-      .maybeSingle();
-
-    if (existing) {
-      const { error } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .update({ mirror_inbound_media: body.mirror_inbound_media })
-        .eq('account_id', accountId);
-      if (error) {
-        console.error('Error updating whatsapp_config:', error);
-        return NextResponse.json(
-          { error: t('whatsappConfig.updateFailed') },
-          { status: 500 }
-        );
-      }
-    } else {
-      const { error } = await supabaseAdmin().from('whatsapp_config').insert({
-        account_id: accountId,
-        user_id: userId,
-        mirror_inbound_media: body.mirror_inbound_media,
-      });
-      if (error) {
-        console.error('Error inserting whatsapp_config:', error);
-        return NextResponse.json(
-          { error: t('whatsappConfig.saveFailed') },
-          { status: 500 }
-        );
-      }
+    // Upsert the mirror flag on the worker-owned state row (service
+    // role bypasses the worker-only write grants; column defaults keep
+    // a fresh row valid). The connection fields are untouched here.
+    const { error } = await supabaseAdmin()
+      .from('whatsapp_connection_state')
+      .upsert(
+        {
+          account_id: accountId,
+          mirror_inbound_media: body.mirror_inbound_media,
+        },
+        { onConflict: 'account_id' }
+      );
+    if (error) {
+      console.error('Error updating whatsapp_connection_state:', error);
+      return NextResponse.json(
+        { error: t('whatsappConfig.updateFailed') },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({

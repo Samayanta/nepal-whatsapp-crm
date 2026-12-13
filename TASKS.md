@@ -62,10 +62,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started · `[-]` dropped (w
 - [x] P3-08 Groups as threads (g.us contact model); structured JSON logs; diagnostics ring buffer; graceful shutdown; scheduler pings cron routes (wa-identity gained isGroupJid + resolveInboundIdentityFromJid; cleanBsuid accepts group jids; send target accepts them)
 - [x] P3-09 Unit tests (fake socket fixtures) + worker integration tests + contract tests (shared types) (45 worker-side tests: 13 pure mappers + 6 fake-socket engine lifecycle [socketFactory seam injected] + 9 HTTP server contract + 8 worker-client + 9 app pair/logout/reset routes)
 - [x] P3-10 QR pairing UI (/settings/whatsapp): scan screen, status card, logout/reset actions, admin-gated (pair route mints the PNG data URL server-side via qrcode; UI shows the scan screen + polls connection state until connected; reset is two-step confirmed; MESSAGING_PROVIDER default flip deliberately moved INTO P3-11 so the transport swap is one atomic commit)
-- [ ] P3-11 Flip MESSAGING_PROVIDER default to worker + swap worker-client from MetaAdapter to worker HTTP; delete MetaAdapter + meta-api + webhook route + webhook-signature/verify-token + Meta docs/env remnants
-- [ ] P3-12 Migration 072: drop whatsapp_config (re-issue redeem_invitation WITHOUT its whatsapp_config line — see 071) + drop message_templates Meta columns
-- [ ] P3-13 Grep gate: zero Meta references (graph.facebook.com, META_, waba, verify_token, webhook verify) + gates green + fresh-install path verified
-- [ ] P3-14 Commit Phase 3; update PROJECT_STATE.md + HANDOFF.md
+- [x] P3-11 MESSAGING_PROVIDER default = worker; Meta transport DELETED: MetaAdapter + meta-api + webhook route + webhook-signature/webhook-body + registration-from-inbound + meta-error-explain + meta-version + meta-media-url + template-send-builder + media/[mediaId] CDN proxy + AI typing indicator + loadAccountMetaCredentials (26 files incl. tests); INTERACTIVE_LIMITS moved to interactive.ts; SendTimeParams to template-params.ts; react route + all send fail-fasts on whatsapp_connection_state; document-header templates resolve kind=document (bug fix)
+- [x] P3-12 Migration 072: mirror_inbound_media → whatsapp_connection_state; DROP whatsapp_config; drop message_templates Meta columns; redeem_invitation re-issued from 071 verbatim minus the whatsapp_config line (the migration-integrity test now honors DROP TABLE)
+- [x] P3-13 Grep gate clean (src/ + worker/ zero graph.facebook.com / META_ / waba / verify_token outside migration history); tsc clean; 158 files 1695/1695; lint 0 errors; build green
+- [x] P3-14 Commit Phase 3; update PROJECT_STATE.md + HANDOFF.md
 
 ## PHASE 4 — CRM integration
 

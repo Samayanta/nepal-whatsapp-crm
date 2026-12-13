@@ -1,6 +1,6 @@
-import type { AccountRole } from "@/lib/auth/roles";
-import type { InteractiveMessagePayload } from "@/lib/whatsapp/interactive";
-import type { ContactReferralSource } from "@/lib/contacts/referral-source";
+import type { AccountRole } from '@/lib/auth/roles';
+import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
+import type { ContactReferralSource } from '@/lib/contacts/referral-source';
 
 export type {
   InteractiveMessagePayload,
@@ -9,7 +9,7 @@ export type {
   InteractiveButton,
   InteractiveListRow,
   InteractiveListSection,
-} from "@/lib/whatsapp/interactive";
+} from '@/lib/whatsapp/interactive';
 
 export interface Profile {
   id: string;
@@ -88,7 +88,7 @@ export interface AccountInvitation {
   id: string;
   account_id: string;
   /** Roles offered via invite — owner is never offered. */
-  role: Exclude<AccountRole, "owner">;
+  role: Exclude<AccountRole, 'owner'>;
   created_by_user_id: string | null;
   label: string | null;
   created_at: string;
@@ -233,7 +233,8 @@ export type ContentType =
   | 'template'
   /** Customer tapped a reply button or list row on a message we sent. */
   | 'interactive';
-export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+export type MessageStatus =
+  'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface Message {
   id: string;
@@ -297,33 +298,6 @@ export interface MessageReaction {
   created_at: string;
 }
 
-export interface WhatsAppConfig {
-  id: string;
-  user_id: string;
-  phone_number_id: string;
-  waba_id?: string;
-  access_token: string;
-  verify_token?: string;
-  status: 'connected' | 'disconnected';
-  connected_at?: string;
-  /**
-   * Set when POST /{phone_number_id}/register last succeeded. NULL
-   * means the number was saved but never actually subscribed for
-   * webhooks on Meta's side — inbound events will be silently lost.
-   */
-  registered_at?: string;
-  /** Set when POST /{waba_id}/subscribed_apps last succeeded. */
-  subscribed_apps_at?: string;
-  /** Last error from /register; cleared on success. */
-  last_registration_error?: string;
-  /**
-   * When true (the default), the inbound webhook copies received media
-   * into the `chat-media` bucket so attachments outlive Meta's ~30-day
-   * retention. Turning it off keeps storage flat and accepts that
-   * inbound attachments expire. Migration 039.
-   */
-  mirror_inbound_media?: boolean;
-}
 
 // Raw Meta status enum. We persist this verbatim from Meta (sync + webhook)
 // rather than collapsing to a local TitleCase set — distinctions like
@@ -358,17 +332,12 @@ export interface MessageTemplate {
   language?: string;
   header_type?: 'text' | 'image' | 'video' | 'document';
   header_content?: string;
-  header_handle?: string;
   header_media_url?: string;
   body_text: string;
   footer_text?: string;
   buttons?: TemplateButton[];
   sample_values?: TemplateSampleValues;
   status?: MessageTemplateStatus;
-  meta_template_id?: string;
-  rejection_reason?: string;
-  quality_score?: 'GREEN' | 'YELLOW' | 'RED';
-  submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
 }
@@ -416,8 +385,10 @@ export interface Deal {
   assignee?: Profile;
 }
 
-export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
-export type RecipientStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
+export type BroadcastStatus =
+  'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
+export type RecipientStatus =
+  'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 
 export interface Broadcast {
   id: string;
@@ -564,8 +535,10 @@ export interface SendMessageStepConfig {
 export interface InteractiveStepOptions {
   wait_for_reply?: boolean;
 }
-export type SendButtonsStepConfig = InteractiveMessagePayload & InteractiveStepOptions;
-export type SendListStepConfig = InteractiveMessagePayload & InteractiveStepOptions;
+export type SendButtonsStepConfig = InteractiveMessagePayload &
+  InteractiveStepOptions;
+export type SendListStepConfig = InteractiveMessagePayload &
+  InteractiveStepOptions;
 
 export interface SendTemplateStepConfig {
   template_name: string;
@@ -608,10 +581,7 @@ export interface WaitStepConfig {
 }
 
 export type ConditionSubject =
-  | 'contact_field'
-  | 'tag_presence'
-  | 'message_content'
-  | 'time_of_day';
+  'contact_field' | 'tag_presence' | 'message_content' | 'time_of_day';
 
 export interface ConditionStepConfig {
   subject: ConditionSubject;

@@ -83,6 +83,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     ? { user_id: remoteJid, profile: {} }
     : { wa_id: jidDigits(remoteJid), profile: {} };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
   const m = content as unknown as Record<string, any>;
 
   switch (contentType) {
@@ -92,6 +93,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
       break;
     }
     case 'extendedTextMessage': {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const e = (m.extendedTextMessage ?? {}) as Record<string, any>;
       envelope.type = 'text';
       envelope.text = { body: String(e.text ?? '') };
@@ -99,6 +101,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'imageMessage': {
       envelope.type = 'image';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const img = (m.imageMessage ?? {}) as Record<string, any>;
       envelope.image = {
         id: msg.key.id ?? '',
@@ -109,6 +112,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'videoMessage': {
       envelope.type = 'video';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const vid = (m.videoMessage ?? {}) as Record<string, any>;
       envelope.video = {
         id: msg.key.id ?? '',
@@ -119,6 +123,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'documentMessage': {
       envelope.type = 'document';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const doc = (m.documentMessage ?? {}) as Record<string, any>;
       envelope.document = {
         id: msg.key.id ?? '',
@@ -130,6 +135,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'audioMessage': {
       envelope.type = 'audio';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const aud = (m.audioMessage ?? {}) as Record<string, any>;
       envelope.audio = {
         id: msg.key.id ?? '',
@@ -139,6 +145,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'stickerMessage': {
       envelope.type = 'sticker';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const st = (m.stickerMessage ?? {}) as Record<string, any>;
       envelope.sticker = {
         id: msg.key.id ?? '',
@@ -148,6 +155,7 @@ export function mapInboundMessage(msg: WAMessage): MappedInbound | null {
     }
     case 'locationMessage': {
       envelope.type = 'location';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
       const loc = (m.locationMessage ?? {}) as Record<string, any>;
       envelope.location = {
         latitude: Number(loc.degreesLatitude ?? 0),
@@ -348,11 +356,7 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
         mapped.message,
         mapped.contact,
         deps.accountId,
-        deps.ownerUserId,
-        // Zero: the worker never talks to a provider CDN; with a
-        // worker-provided url the pipeline skips that path entirely.
-        '',
-        deps.mirrorInboundMedia
+        deps.ownerUserId
       );
       log('info', 'inbound:message_persisted', {
         messageId: mapped.message.id,
@@ -442,9 +446,7 @@ export function createInboundPipeline(deps: PipelineDeps): InboundPipeline {
             envelope,
             contact,
             deps.accountId,
-            deps.ownerUserId,
-            '',
-            deps.mirrorInboundMedia
+            deps.ownerUserId
           ).catch((err) =>
             log('error', 'inbound:reaction_failed', {
               messageId: envelope.id,

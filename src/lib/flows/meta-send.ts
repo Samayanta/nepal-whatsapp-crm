@@ -1,9 +1,11 @@
 import type {
   InteractiveButton,
   InteractiveListSection,
-  MediaKind,
-} from '@/lib/whatsapp/meta-api';
-import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
+  InteractiveMessagePayload,
+} from '@/lib/whatsapp/interactive';
+
+/** Media kinds a Flow can send (subset of the messaging SendKind). */
+export type MediaKind = 'image' | 'video' | 'document' | 'audio';
 import { getMessagingAdapter } from '@/lib/messaging';
 import type { SendRequest } from '@/lib/messaging/types';
 import {
@@ -11,43 +13,10 @@ import {
   resolveEngineRecipient,
   sendWithPhoneVariants,
 } from '@/lib/whatsapp/engine-send';
-import { decrypt } from '@/lib/whatsapp/encryption';
 import { supabaseAdmin } from './admin-client';
-import { getT } from '@/lib/i18n/translate';
-
-const t = getT('LibErrors');
-
 // Flows-side messaging sender (Phase 2, P2-08: through the messaging
 // adapter seam — the transport is chosen by MESSAGING_PROVIDER).
 // Shared send plumbing lives in src/lib/whatsapp/engine-send.ts.
-
-/**
- * Resolve the account's interim Meta sending credentials: the phone
- * number id plus the DECRYPTED access token from `whatsapp_config`.
- *
- * Kept for callers that talk to the Meta transport directly without an
- * adapter equivalent — today that is the AI auto-reply's typing
- * indicator (`sendTypingIndicator`), which has no adapter method by
- * design (typing is not part of the v1 provider contract). Removed
- * together with the Meta transport at Phase 3 exit.
- */
-export async function loadAccountMetaCredentials(
-  db: ReturnType<typeof supabaseAdmin>,
-  accountId: string
-): Promise<{ phoneNumberId: string; accessToken: string }> {
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('phone_number_id, access_token')
-    .eq('account_id', accountId)
-    .single();
-  if (configErr || !config) {
-    throw new Error(t('send.notConfigured'));
-  }
-  return {
-    phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
-  };
-}
 
 interface EngineSendTargetArgs {
   accountId: string;

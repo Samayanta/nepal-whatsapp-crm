@@ -12,7 +12,7 @@ import { SendMessageError } from './send-message';
 type ContactRow = { id: string; phone: string; name?: string | null };
 
 interface Script {
-  config?: { user_id: string } | null; // whatsapp_config.maybeSingle
+  config?: { me: string } | null; // whatsapp_connection_state.maybeSingle
   contactCandidates?: ContactRow[];
   /** Per-call results — overrides contactCandidates. Lets a
    *  test simulate "miss, then hit" for the unique-race path. */
@@ -24,7 +24,7 @@ interface Script {
   existingConversation?: { id: string } | null; // conversations select.limit(1)
   /** Per-call conversation lookup results — overrides existingConversation.
    *  Lets a test simulate "miss, then hit" for the unique-race path. */
-  existingConversationByCall?: (({ id: string } | null))[];
+  existingConversationByCall?: ({ id: string } | null)[];
   insertedConversationId?: string; // conversations insert -> single
   insertConversationError?: { code?: string } | null;
   updatedTables?: string[];
@@ -68,8 +68,14 @@ function makeDb(script: Script): SupabaseClient {
       return Promise.resolve({ data, error: null });
     },
     maybeSingle: () => {
-      if (table === 'whatsapp_config')
+      if (table === 'whatsapp_connection_state')
         return Promise.resolve({ data: script.config ?? null, error: null });
+      if (table === 'accounts')
+        // resolveAuditUserId's sender-of-record (owner_user_id).
+        return Promise.resolve({
+          data: { owner_user_id: 'owner-1' },
+          error: null,
+        });
       return Promise.resolve({ data: null, error: null });
     },
     single: () => {
@@ -156,7 +162,7 @@ describe('resolveConversationByPhone', () => {
 
   it('returns the existing contact + conversation without creating', async () => {
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidates: [{ id: 'c1', phone: '14155550123' }],
       existingConversation: { id: 'cv1' },
     });
@@ -175,7 +181,7 @@ describe('resolveConversationByPhone', () => {
 
   it('creates contact + conversation when none exist', async () => {
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidates: [],
       insertedContactId: 'c2',
       existingConversation: null,
@@ -198,7 +204,7 @@ describe('resolveConversationByPhone', () => {
   it('never renames an existing contact when a name is passed', async () => {
     const updatedTables: string[] = [];
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidates: [{ id: 'c1', phone: '14155550123', name: 'Jane Doe' }],
       existingConversation: { id: 'cv1' },
       updatedTables,
@@ -215,7 +221,7 @@ describe('resolveConversationByPhone', () => {
 
   it('reports a newly created conversation for an existing contact', async () => {
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidates: [{ id: 'c1', phone: '14155550123' }],
       existingConversation: null,
       insertedConversationId: 'cv-new',
@@ -234,7 +240,7 @@ describe('resolveConversationByPhone', () => {
     // 23505 unique violation, and the post-race re-lookup now returns
     // the row a concurrent writer created.
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidatesByCall: [[], [{ id: 'c-raced', phone: '14155550123' }]],
       insertContactError: { code: '23505' },
       existingConversation: { id: 'cv-raced' },
@@ -252,7 +258,7 @@ describe('resolveConversationByPhone', () => {
     // post-race re-lookup returns the winning conversation — no duplicate
     // conversation is created (issue #363).
     const db = makeDb({
-      config: { user_id: 'owner-1' },
+      config: { me: '9779812345678' },
       contactCandidates: [{ id: 'c1', phone: '14155550123' }],
       existingConversationByCall: [null, { id: 'cv-raced' }],
       insertConversationError: { code: '23505' },

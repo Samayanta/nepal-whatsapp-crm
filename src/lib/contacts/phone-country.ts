@@ -81,26 +81,32 @@ export const PHONE_COUNTRIES: readonly PhoneCountry[] = [
 ];
 
 export function findPhoneCountry(
-  callingCode: string | null | undefined,
+  callingCode: string | null | undefined
 ): PhoneCountry | null {
   if (!callingCode) return null;
   return PHONE_COUNTRIES.find((c) => c.callingCode === callingCode) ?? null;
 }
 
 export function phoneCountryLikePattern(
-  callingCode: string | null | undefined,
+  callingCode: string | null | undefined
 ): string | null {
   const country = findPhoneCountry(callingCode);
   return country ? `${country.callingCode}%` : null;
 }
 
-export function phoneMatchesCountry(phone: string, callingCode: string): boolean {
+export function phoneMatchesCountry(
+  phone: string,
+  callingCode: string
+): boolean {
   const country = findPhoneCountry(callingCode);
   if (!country) return false;
   return normalizePhone(phone).startsWith(country.callingCode);
 }
 
-function regionName(region: string, displayNames: Intl.DisplayNames | null): string {
+function regionName(
+  region: string,
+  displayNames: Intl.DisplayNames | null
+): string {
   return displayNames?.of(region) ?? region;
 }
 

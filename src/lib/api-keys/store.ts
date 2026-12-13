@@ -94,10 +94,7 @@ export function touchLastUsed(id: string, accountId: string): void {
       .eq('id', id)
       .eq('account_id', accountId);
     if (error) {
-      console.warn(
-        '[api-keys/store] last_used_at bump failed:',
-        error.message
-      );
+      console.warn('[api-keys/store] last_used_at bump failed:', error.message);
     }
   });
 }

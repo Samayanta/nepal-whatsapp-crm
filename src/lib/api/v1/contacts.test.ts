@@ -187,7 +187,9 @@ describe('setContactTags', () => {
   it('refuses a contact from another account before touching its tags', async () => {
     const { db, removed } = fakeContactTagsDb(['tag-c'], 'other-account');
 
-    await expect(setContactTags(db, 'acc', 'user', 'c1', [])).rejects.toMatchObject({
+    await expect(
+      setContactTags(db, 'acc', 'user', 'c1', [])
+    ).rejects.toMatchObject({
       status: 404,
     });
     expect(removed).toEqual([]);

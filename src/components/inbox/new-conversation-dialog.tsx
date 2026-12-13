@@ -1,23 +1,23 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { toast } from "sonner";
-import { AlertCircle, ChevronRight, Loader2, Search } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/use-auth";
-import type { MessageTemplate } from "@/types";
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { AlertCircle, ChevronRight, Loader2, Search } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/hooks/use-auth';
+import type { MessageTemplate } from '@/types';
 import {
   findContactConversationId,
   searchNewConversationContacts,
   type NewConversationContact,
-} from "@/lib/inbox/new-conversation";
-import { CONTACT_PICKER_LIMIT } from "@/lib/contacts/contact-picker";
-import { sendContactTemplate } from "@/lib/inbox/contact-template-send";
-import { contactHandle } from "@/lib/whatsapp/wa-identity";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+} from '@/lib/inbox/new-conversation';
+import { CONTACT_PICKER_LIMIT } from '@/lib/contacts/contact-picker';
+import { sendContactTemplate } from '@/lib/inbox/contact-template-send';
+import { contactHandle } from '@/lib/whatsapp/wa-identity';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Dialog,
   DialogContent,
@@ -25,13 +25,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from '@/components/ui/dialog';
 import {
   TemplatePicker,
   type TemplateSendValues,
-} from "@/components/inbox/template-picker";
+} from '@/components/inbox/template-picker';
 
-type ContactsStatus = "loading" | "error" | "ready";
+type ContactsStatus = 'loading' | 'error' | 'ready';
 
 interface NewConversationDialogProps {
   open: boolean;
@@ -44,12 +44,12 @@ export function NewConversationDialog({
   onOpenChange,
   onConversationReady,
 }: NewConversationDialogProps) {
-  const t = useTranslations("Inbox.newConversation");
+  const t = useTranslations('Inbox.newConversation');
   const { accountId } = useAuth();
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [contacts, setContacts] = useState<NewConversationContact[]>([]);
-  const [status, setStatus] = useState<ContactsStatus>("loading");
+  const [status, setStatus] = useState<ContactsStatus>('loading');
   const [reloadToken, setReloadToken] = useState(0);
   const [openingContactId, setOpeningContactId] = useState<string | null>(null);
   const [templateContact, setTemplateContact] =
@@ -60,29 +60,32 @@ export function NewConversationDialog({
   useEffect(() => {
     if (!open || !accountId) return;
     const seq = ++searchSeq.current;
-    const timer = setTimeout(async () => {
-      setStatus("loading");
-      try {
-        const found = await searchNewConversationContacts(
-          createClient(),
-          accountId,
-          search,
-        );
-        if (seq !== searchSeq.current) return;
-        setContacts(found);
-        setStatus("ready");
-      } catch (error) {
-        if (seq !== searchSeq.current) return;
-        console.error("Failed to load contacts for new conversation:", error);
-        setStatus("error");
-      }
-    }, search ? 250 : 0);
+    const timer = setTimeout(
+      async () => {
+        setStatus('loading');
+        try {
+          const found = await searchNewConversationContacts(
+            createClient(),
+            accountId,
+            search
+          );
+          if (seq !== searchSeq.current) return;
+          setContacts(found);
+          setStatus('ready');
+        } catch (error) {
+          if (seq !== searchSeq.current) return;
+          console.error('Failed to load contacts for new conversation:', error);
+          setStatus('error');
+        }
+      },
+      search ? 250 : 0
+    );
     return () => clearTimeout(timer);
   }, [open, accountId, search, reloadToken]);
 
   function handleOpenChange(next: boolean) {
     if (!next) {
-      setSearch("");
+      setSearch('');
       setOpeningContactId(null);
     }
     onOpenChange(next);
@@ -96,11 +99,11 @@ export function NewConversationDialog({
       existingId = await findContactConversationId(
         createClient(),
         accountId,
-        contact.id,
+        contact.id
       );
     } catch (error) {
-      console.error("Failed to look up conversation for contact:", error);
-      toast.error(t("lookupFailed"));
+      console.error('Failed to look up conversation for contact:', error);
+      toast.error(t('lookupFailed'));
       setOpeningContactId(null);
       return;
     }
@@ -122,22 +125,24 @@ export function NewConversationDialog({
 
   async function sendTemplate(
     template: MessageTemplate,
-    values: TemplateSendValues,
+    values: TemplateSendValues
   ) {
     const contact = templateContact;
     if (!contact) return;
-    const toastId = toast.loading(t("sending"));
+    const toastId = toast.loading(t('sending'));
     try {
       const result = await sendContactTemplate(contact.id, template, values);
       if (!result.ok) {
-        toast.error(t("sendFailed", { reason: result.reason }), { id: toastId });
+        toast.error(t('sendFailed', { reason: result.reason }), {
+          id: toastId,
+        });
         return;
       }
-      toast.success(t("sent", { name: template.name }), { id: toastId });
+      toast.success(t('sent', { name: template.name }), { id: toastId });
       if (result.conversationId) onConversationReady(result.conversationId);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : t("networkError");
-      toast.error(t("sendFailed", { reason }), { id: toastId });
+      const reason = error instanceof Error ? error.message : t('networkError');
+      toast.error(t('sendFailed', { reason }), { id: toastId });
     }
   }
 
@@ -151,41 +156,41 @@ export function NewConversationDialog({
         <DialogContent className="border-border bg-popover sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">
-              {t("title")}
+              {t('title')}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {t("description")}
+              {t('description')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("searchPlaceholder")}
-              aria-label={t("searchPlaceholder")}
-              className="border-border bg-muted pl-9 text-sm text-foreground placeholder:text-muted-foreground"
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
+              className="border-border bg-muted text-foreground placeholder:text-muted-foreground pl-9 text-sm"
             />
           </div>
 
           <div className="max-h-[50vh] min-h-32 overflow-y-auto">
-            {status === "loading" ? (
+            {status === 'loading' ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                <Loader2 className="text-primary h-5 w-5 animate-spin" />
               </div>
-            ) : status === "error" ? (
+            ) : status === 'error' ? (
               <div
                 role="alert"
-                className="flex flex-col items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center"
+                className="border-destructive/30 bg-destructive/5 flex flex-col items-center gap-3 rounded-md border p-6 text-center"
               >
-                <AlertCircle className="h-5 w-5 text-destructive" />
+                <AlertCircle className="text-destructive h-5 w-5" />
                 <div>
-                  <p className="text-sm text-popover-foreground">
-                    {t("loadFailed")}
+                  <p className="text-popover-foreground text-sm">
+                    {t('loadFailed')}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t("loadFailedHint")}
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    {t('loadFailedHint')}
                   </p>
                 </div>
                 <Button
@@ -193,16 +198,16 @@ export function NewConversationDialog({
                   size="sm"
                   onClick={() => setReloadToken((n) => n + 1)}
                 >
-                  {t("retry")}
+                  {t('retry')}
                 </Button>
               </div>
             ) : contacts.length === 0 ? (
-              <div className="rounded-md border border-border bg-background/50 p-6 text-center">
-                <p className="text-sm text-popover-foreground">
-                  {search.trim() ? t("noMatches") : t("noContacts")}
+              <div className="border-border bg-background/50 rounded-md border p-6 text-center">
+                <p className="text-popover-foreground text-sm">
+                  {search.trim() ? t('noMatches') : t('noContacts')}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {search.trim() ? t("noMatchesHint") : t("noContactsHint")}
+                <p className="text-muted-foreground mt-1 text-xs">
+                  {search.trim() ? t('noMatchesHint') : t('noContactsHint')}
                 </p>
               </div>
             ) : (
@@ -213,7 +218,7 @@ export function NewConversationDialog({
                       contact={contact}
                       opening={openingContactId === contact.id}
                       disabled={openingContactId !== null}
-                      unnamedLabel={t("unnamed")}
+                      unnamedLabel={t('unnamed')}
                       onPick={pickContact}
                     />
                   </li>
@@ -222,9 +227,9 @@ export function NewConversationDialog({
             )}
           </div>
 
-          {status === "ready" && contacts.length >= CONTACT_PICKER_LIMIT && (
-            <p className="text-xs text-muted-foreground">
-              {t("limitHint", { limit: CONTACT_PICKER_LIMIT })}
+          {status === 'ready' && contacts.length >= CONTACT_PICKER_LIMIT && (
+            <p className="text-muted-foreground text-xs">
+              {t('limitHint', { limit: CONTACT_PICKER_LIMIT })}
             </p>
           )}
 
@@ -234,7 +239,7 @@ export function NewConversationDialog({
               onClick={() => handleOpenChange(false)}
               className="border-border text-popover-foreground hover:bg-muted"
             >
-              {t("cancel")}
+              {t('cancel')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -274,22 +279,24 @@ function ContactOption({
       type="button"
       disabled={disabled}
       onClick={() => onPick(contact)}
-      className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+      className="hover:bg-muted flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
     >
       <Avatar>
         {contact.avatar_url && <AvatarImage src={contact.avatar_url} alt="" />}
         <AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-popover-foreground">{displayName}</p>
+        <p className="text-popover-foreground truncate text-sm">
+          {displayName}
+        </p>
         {handle && handle !== displayName && (
-          <p className="truncate text-xs text-muted-foreground">{handle}</p>
+          <p className="text-muted-foreground truncate text-xs">{handle}</p>
         )}
       </div>
       {opening ? (
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+        <Loader2 className="text-primary h-4 w-4 shrink-0 animate-spin" />
       ) : (
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0" />
       )}
     </button>
   );

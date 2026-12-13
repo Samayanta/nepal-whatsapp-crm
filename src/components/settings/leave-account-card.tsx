@@ -57,10 +57,10 @@ export function LeaveAccountCard({ memberCount }: { memberCount: number }) {
     <Card>
       <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 className="text-foreground text-sm font-semibold">
             {t('leaveTitle')}
           </h3>
-          <p className="mt-1 max-w-[62ch] text-xs text-muted-foreground">
+          <p className="text-muted-foreground mt-1 max-w-[62ch] text-xs">
             {isOwner ? t('ownerCannotLeave') : t('leaveDescription')}
           </p>
         </div>
@@ -86,11 +86,19 @@ export function LeaveAccountCard({ memberCount }: { memberCount: number }) {
             <AlertDialogTitle>
               {t('leaveDialogTitle', { account: accountName })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('leaveDialogDesc')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('leaveDialogDesc')}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={leaving}>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={handleLeave} disabled={leaving}>
+            <AlertDialogCancel disabled={leaving}>
+              {t('cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={handleLeave}
+              disabled={leaving}
+            >
               {leaving ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />

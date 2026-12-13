@@ -16,8 +16,6 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { getMediaUrl } from '@/lib/whatsapp/meta-api';
-import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media';
 import { reopenClosedConversation } from '@/lib/conversations/reopen';
 import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound';
 import { captureReferralSource } from '@/lib/contacts/referral-source';
@@ -83,13 +81,9 @@ export async function processMessage(
   // stamped with this so any member of the account can see it.
   accountId: string,
   // Sender-of-record for inserts that need a NOT NULL user_id FK
-  // (contacts, conversations). Always the admin who saved the
-  // WhatsApp config; the choice is arbitrary post-017 but stable.
-  configOwnerUserId: string,
-  accessToken: string,
-  // Per-account opt-out for the inbound-media mirror (migration 039).
-  // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  // (contacts, conversations). Always the account owner; the choice is
+  // arbitrary post-017 but stable.
+  configOwnerUserId: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
@@ -162,12 +156,7 @@ export async function processMessage(
     errorCode,
     errorTitle,
     errorDetails,
-  } = await parseMessageContent(
-    db,
-    message,
-    accessToken,
-    mirrorMedia ? { accountId } : null
-  );
+  } = await parseMessageContent(db, message);
 
   // Resolve swipe-reply context if present. A missing parent is fine —
   // we just store NULL and the UI renders the message without a quote.
@@ -449,11 +438,7 @@ export async function processMessage(
 
 async function parseMessageContent(
   db: SupabaseClient,
-  message: WhatsAppMessage,
-  accessToken: string,
-  // Tenancy + opt-out for the media mirror. Null disables mirroring
-  // entirely, which is what the account-level toggle does.
-  mirror: { accountId: string } | null
+  message: WhatsAppMessage
 ): Promise<{
   contentText: string | null;
   mediaUrl: string | null;
@@ -477,55 +462,6 @@ async function parseMessageContent(
   errorTitle: string | null;
   errorDetails: string | null;
 }> {
-  // getMediaUrl signature is (mediaId, accessToken) — earlier code had
-  // the args swapped, so every verification hit an invalid Meta URL and
-  // fell through to the catch block, leaving mediaUrl as null. That's
-  // why images showed up as empty bubbles in the inbox.
-  //
-  // Beyond verifying, this is where inbound media gets COPIED into the
-  // `chat-media` bucket (issue #466). Meta deletes media ~30 days after
-  // receipt, so the `/api/whatsapp/media/<id>` proxy URL we used to
-  // store is a pointer with an expiry date on it — every inbound
-  // attachment silently became "Photo unavailable" a month later.
-  // Mirroring stores a durable URL instead.
-  //
-  // The mirror is strictly best-effort. `mirrorInboundMedia` swallows
-  // its own failures and returns null, and we fall back to the proxy
-  // URL — a webhook that throws would have Meta retry the delivery and
-  // re-run everything downstream, which is a far worse outcome than an
-  // attachment that expires.
-  const verifyAndBuildUrl = async (
-    mediaId: string,
-    fileName?: string | null
-  ): Promise<string | null> => {
-    try {
-      const info = await getMediaUrl({ mediaId, accessToken });
-
-      if (mirror) {
-        const mirrored = await mirrorInboundMedia({
-          storage: db.storage,
-          accountId: mirror.accountId,
-          mediaId,
-          downloadUrl: info.url,
-          accessToken,
-          mimeType: info.mimeType,
-          fileSize: info.fileSize,
-          fileName,
-          messageTimestamp: message.timestamp,
-        });
-        if (mirrored) return mirrored;
-      }
-
-      return `/api/whatsapp/media/${mediaId}`;
-    } catch (error) {
-      console.error(
-        `Failed to verify media ${mediaId} with Meta:`,
-        error instanceof Error ? error.message : error
-      );
-      return null;
-    }
-  };
-
   // Default shape — each case overrides only the fields it cares about.
   // Keeps the new `interactiveReplyId` field DRY across every return site.
   const empty: {
@@ -559,8 +495,7 @@ async function parseMessageContent(
           contentText: message.image.caption || null,
           // A worker-provided url is already durable storage — no
           // provider verification, no mirror step.
-          mediaUrl:
-            message.image.url ?? (await verifyAndBuildUrl(message.image.id)),
+          mediaUrl: message.image.url ?? null,
           mediaType: message.image.mime_type,
         };
       }
@@ -571,8 +506,7 @@ async function parseMessageContent(
         return {
           ...empty,
           contentText: message.video.caption || null,
-          mediaUrl:
-            message.video.url ?? (await verifyAndBuildUrl(message.video.id)),
+          mediaUrl: message.video.url ?? null,
           mediaType: message.video.mime_type,
         };
       }
@@ -587,12 +521,7 @@ async function parseMessageContent(
           // The sender's own filename becomes the mirrored object's
           // name, so saving the attachment yields `invoice.pdf` even
           // when a caption displaced the filename in content_text.
-          mediaUrl:
-            message.document.url ??
-            (await verifyAndBuildUrl(
-              message.document.id,
-              message.document.filename
-            )),
+          mediaUrl: message.document.url ?? null,
           mediaType: message.document.mime_type,
         };
       }
@@ -602,8 +531,7 @@ async function parseMessageContent(
       if (message.audio?.id) {
         return {
           ...empty,
-          mediaUrl:
-            message.audio.url ?? (await verifyAndBuildUrl(message.audio.id)),
+          mediaUrl: message.audio.url ?? null,
           mediaType: message.audio.mime_type,
         };
       }
@@ -616,8 +544,7 @@ async function parseMessageContent(
       if (message.sticker?.id) {
         return {
           ...empty,
-          mediaUrl:
-            message.sticker.url ?? (await verifyAndBuildUrl(message.sticker.id)),
+          mediaUrl: message.sticker.url ?? null,
           mediaType: message.sticker.mime_type,
         };
       }

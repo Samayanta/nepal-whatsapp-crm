@@ -2,27 +2,27 @@
 // single-account resolution (D-001: one business, one WhatsApp number
 // per installation).
 
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { log } from './logger'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { log } from './logger';
 
 export interface AccountContext {
-  accountId: string
+  accountId: string;
   /**
    * The account's owner — sender-of-record for rows that need a NOT
    * NULL user_id FK (same role the Meta config's user_id played).
    */
-  ownerUserId: string
+  ownerUserId: string;
   /** The inbound-media mirror setting (default on). */
-  mirrorInboundMedia: boolean
+  mirrorInboundMedia: boolean;
 }
 
 export function createServiceClient(
   supabaseUrl: string,
-  serviceRoleKey: string,
+  serviceRoleKey: string
 ): SupabaseClient {
   return createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-  })
+  });
 }
 
 /**
@@ -31,29 +31,28 @@ export function createServiceClient(
  * exactly one in a commercial install; onboarding creates it).
  *
  * Also reads the account's owner (account_members role 'owner') as
- * the sender-of-record, and the mirror_inbound_media setting. The
- * whatsapp_config row that carried the setting is dropped at the
- * Phase 3 exit (migration 072); until then it is the setting's home.
+ * the sender-of-record, and the mirror_inbound_media setting from
+ * whatsapp_connection_state (its home since migration 072).
  */
 export async function resolveAccountContext(
   db: SupabaseClient,
-  forcedAccountId: string | null,
+  forcedAccountId: string | null
 ): Promise<AccountContext | null> {
-  let accountId = forcedAccountId ?? null
+  let accountId = forcedAccountId ?? null;
 
   if (!accountId) {
     const { data: accounts, error } = await db
       .from('accounts')
       .select('id')
       .order('created_at', { ascending: true })
-      .limit(1)
+      .limit(1);
     if (error) {
-      log('error', 'account:lookup_failed', { error: error.message })
-      return null
+      log('error', 'account:lookup_failed', { error: error.message });
+      return null;
     }
-    accountId = accounts?.[0]?.id ?? null
+    accountId = accounts?.[0]?.id ?? null;
     if (!accountId) {
-      return null
+      return null;
     }
   }
 
@@ -67,44 +66,44 @@ export async function resolveAccountContext(
     .eq('role', 'owner')
     .order('created_at', { ascending: true })
     .limit(1)
-    .maybeSingle()
+    .maybeSingle();
   if (ownerError || !ownerRow?.user_id) {
     log('warn', 'account:owner_missing', {
       accountId,
       error: ownerError?.message ?? 'no owner membership row',
-    })
+    });
     const { data: anyMember } = await db
       .from('account_members')
       .select('user_id')
       .eq('account_id', accountId)
       .order('created_at', { ascending: true })
       .limit(1)
-      .maybeSingle()
+      .maybeSingle();
     if (!anyMember?.user_id) {
-      log('error', 'account:no_members', { accountId })
-      return null
+      log('error', 'account:no_members', { accountId });
+      return null;
     }
-    return withSettings(db, accountId, anyMember.user_id)
+    return withSettings(db, accountId, anyMember.user_id);
   }
 
-  return withSettings(db, accountId, ownerRow.user_id)
+  return withSettings(db, accountId, ownerRow.user_id);
 }
 
 async function withSettings(
   db: SupabaseClient,
   accountId: string,
-  ownerUserId: string,
+  ownerUserId: string
 ): Promise<AccountContext> {
-  const { data: config } = await db
-    .from('whatsapp_config')
+  const { data: state } = await db
+    .from('whatsapp_connection_state')
     .select('mirror_inbound_media')
     .eq('account_id', accountId)
-    .maybeSingle()
-  // Undefined on a pre-039 row or a missing row — default ON, the
-  // same default the inbound pipeline applies.
+    .maybeSingle();
+  // Undefined until 072 backfills / first write — default ON, the
+  // same default the inbound path applies.
   return {
     accountId,
     ownerUserId,
-    mirrorInboundMedia: config?.mirror_inbound_media !== false,
-  }
+    mirrorInboundMedia: state?.mirror_inbound_media !== false,
+  };
 }

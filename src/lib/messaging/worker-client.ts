@@ -52,13 +52,22 @@ export class WorkerMessagingClient implements MessagingAdapter {
   private readonly baseUrl: string;
   private readonly secret: string;
   private readonly timeoutMs: number;
-  private readonly fetchImpl: typeof fetch;
+  private readonly injectedFetch: typeof fetch | null;
 
   constructor(config: WorkerClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
     this.secret = config.secret;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.injectedFetch = config.fetchImpl ?? null;
+  }
+
+  /**
+   * Resolve fetch at CALL time (not construction). The client is a
+   * process-wide singleton; capturing global fetch once would freeze
+   * the test-suite stubs that `vi.stubGlobal` swaps in later.
+   */
+  private fetchOf(): typeof fetch {
+    return this.injectedFetch ?? fetch;
   }
 
   private async request<T>(
@@ -68,7 +77,7 @@ export class WorkerMessagingClient implements MessagingAdapter {
   ): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetchImpl(
+      response = await this.fetchOf()(
         body !== undefined
           ? `${this.baseUrl}${path}`
           : `${this.baseUrl}${path}`,

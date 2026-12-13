@@ -43,7 +43,9 @@ export function PhoneCountrySelect({
         className={cn('border-border text-muted-foreground', className)}
       >
         <Globe className="size-4" />
-        <SelectValue>{selected ? selected.label : t('allCountries')}</SelectValue>
+        <SelectValue>
+          {selected ? selected.label : t('allCountries')}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-72">
         <SelectItem value={ANY_COUNTRY}>{t('allCountries')}</SelectItem>

@@ -49,7 +49,10 @@ export interface ParseContactCsvResult {
 export function parseContactCsv(text: string): ParseContactCsvResult {
   // Excel's "CSV UTF-8" starts with a byte-order mark, which would make the
   // first header "\ufeffphone" and hide the phone column.
-  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .split(/\r?\n/);
   if (lines.length < 2) {
     return {
       rows: [],

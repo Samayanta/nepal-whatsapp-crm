@@ -3,7 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { getMessagingAdapter } from '@/lib/messaging';
 import { MessagingError } from '@/lib/messaging/adapter';
 import type { SendKind } from '@/lib/messaging/types';
-import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
+import type { SendTimeParams } from '@/lib/whatsapp/template-params';
 import {
   resolveTemplateRow,
   templateContentText,
@@ -127,13 +127,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select('account_id')
+    const { data: connection } = await supabase
+      .from('whatsapp_connection_state')
+      .select('me')
       .eq('account_id', accountId)
       .single();
 
-    if (configError || !config) {
+    if (!connection?.me) {
       return NextResponse.json(
         {
           error: t('common.whatsappNotConfiguredSetup'),
@@ -171,7 +171,8 @@ export async function POST(request: Request) {
     const adapterKind: SendKind =
       resolvedMedia &&
       (templateRow?.header_type === 'image' ||
-        templateRow?.header_type === 'video')
+        templateRow?.header_type === 'video' ||
+        templateRow?.header_type === 'document')
         ? (templateRow!.header_type as SendKind)
         : 'text';
 

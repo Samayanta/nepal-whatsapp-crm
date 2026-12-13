@@ -88,7 +88,34 @@ Transport-dead feature removal is complete. What changed:
    NOT flipped yet: MESSAGING_PROVIDER default stays 'meta' until the
    P3-11 deletion commit (one atomic transport swap).
 
-## Session 8 instructions — PHASE 3 exit: Meta deletion (P3-11/12/13)
+## Session 8 results — PHASE 3 EXIT COMPLETE (this session)
+
+The transport swap landed as one atomic change: default provider =
+worker; Meta transport deleted (26 files); migration 072 written
+from 071 verbatim (mirror setting moved to whatsapp_connection_state,
+whatsapp_config + template Meta columns dropped, redeem_invitation
+re-issued); every send-path test now asserts the WORKER wire via
+global fetch stubs (send-message 24, automations 6, send route 7,
+config 10, secret-rotation on ai_configs fixtures); react route +
+all fail-fasts read whatsapp_connection_state; the migration-
+integrity test now honors DROP TABLE. Gates: tsc clean, 158 files
+1695/1695, lint 0 errors, build green, grep gate clean (src/ +
+worker/ have zero Meta transport references).
+
+## Session 9 instructions — PHASE 4: CRM integration polish
+
+Work TASKS.md P4-xx in order. Priorities from the architecture
+review: (1) boot `npm run worker` against a real Supabase stack and
+fix what surfaces (the alias-loader strip-types run has never been
+smoked); (2) Playwright E2E skeleton (Phase 7 pulls it forward if
+budget allows); (3) inbox "engine unreachable" empty-state UX when
+the worker is down (sends currently 503 — surface a clear banner);
+(4) Docker: add the worker service to docker-compose + Dockerfile
+worker entrypoint (docs/docker.md); (5) README rewrite for the
+WhatsApp Web engine + the mandatory unofficial-integration
+disclosure (D-003). Then Phases 5–8 per TASKS.md.
+
+## OLD — Session 8 instructions — PHASE 3 exit: Meta deletion (P3-11/12/13)
 
 Execute in order, ONE commit at the end (the transport swap is atomic):
 

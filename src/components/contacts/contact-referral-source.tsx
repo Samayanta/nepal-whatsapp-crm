@@ -2,10 +2,7 @@
 
 import { useFormatter, useTranslations } from 'next-intl';
 import { ExternalLink, Megaphone } from 'lucide-react';
-import {
-  parseReferral,
-  safeReferralUrl,
-} from '@/lib/contacts/referral-source';
+import { parseReferral, safeReferralUrl } from '@/lib/contacts/referral-source';
 
 interface ContactReferralSourceProps {
   referralSource: unknown;
@@ -37,7 +34,7 @@ export function ContactReferralSourceLine({
   ].filter((part): part is string => Boolean(part));
 
   return (
-    <p className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+    <p className="text-muted-foreground mt-1.5 flex min-w-0 items-center gap-1 text-xs">
       <Megaphone className="size-3 shrink-0" />
       <span className="shrink-0">{t('cameFrom')}</span>
       {sourceUrl ? (
@@ -45,13 +42,15 @@ export function ContactReferralSourceLine({
           href={sourceUrl}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="inline-flex shrink-0 items-center gap-0.5 font-medium text-foreground hover:text-primary"
+          className="text-foreground hover:text-primary inline-flex shrink-0 items-center gap-0.5 font-medium"
         >
           {sourceLabel}
           <ExternalLink className="size-3" />
         </a>
       ) : (
-        <span className="shrink-0 font-medium text-foreground">{sourceLabel}</span>
+        <span className="text-foreground shrink-0 font-medium">
+          {sourceLabel}
+        </span>
       )}
       {parts.length > 0 && (
         <span className="truncate" title={parts.join(' · ')}>

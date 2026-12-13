@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -162,19 +162,30 @@ describe('SendMessageError', () => {
 // Full send path — what actually lands in `messages` (issue #483).
 // ============================================================
 
-const sendTemplateMessage = vi.fn(async () => ({ messageId: 'wamid.1' }));
-
-// Stub only the senders — the module also exports INTERACTIVE_LIMITS,
-// which `interactive.ts` needs for the payload validation covered above.
-vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  sendTextMessage: vi.fn(async () => ({ messageId: 'wamid.text' })),
-  sendTemplateMessage: (...args: unknown[]) =>
-    (sendTemplateMessage as unknown as (...a: unknown[]) => unknown)(...args),
-  sendMediaMessage: vi.fn(async () => ({ messageId: 'wamid.media' })),
-  sendInteractiveButtons: vi.fn(async () => ({ messageId: 'wamid.btn' })),
-  sendInteractiveList: vi.fn(async () => ({ messageId: 'wamid.list' })),
-}));
+// Worker wire: MESSAGING_PROVIDER defaults to the worker client, so
+// every send lands on global fetch (POST …/send). Recorded here and
+// asserted per test; the reply is the worker's SendResult shape.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const wireBodies: Array<Record<string, any>> = [];
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  if (String(url).endsWith('/send') && init?.body) {
+    wireBodies.push(JSON.parse(String(init.body)));
+  }
+  return { ok: true, json: async () => ({ providerMessageId: 'wamid.1' }) };
+});
+beforeEach(() => {
+  wireBodies.length = 0;
+  vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockClear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function wireRequests(): Array<Record<string, any>> {
+  expect(fetchMock).toHaveBeenCalled();
+  return wireBodies;
+}
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => v,
@@ -218,11 +229,6 @@ function sendPathDb(
     id: 'cv-1',
     contact,
   };
-  const config = {
-    id: 'cfg-1',
-    phone_number_id: 'pn-1',
-    access_token: 'token',
-  };
 
   return {
     from(table: string) {
@@ -237,12 +243,17 @@ function sendPathDb(
           if (table === 'conversations') captured.conversation = row;
           return builder;
         },
-        maybeSingle: async () => ({ data: null, error: null }),
+        maybeSingle: async () => {
+          if (table === 'whatsapp_connection_state')
+            return { data: { me: '9779812345678' }, error: null };
+          return { data: null, error: null };
+        },
         single: async () => {
           if (table === 'conversations') {
             return { data: conversation, error: null };
           }
-          if (table === 'whatsapp_config') return { data: config, error: null };
+          if (table === 'whatsapp_connection_state')
+            return { data: { me: '9779812345678' }, error: null };
           if (table === 'messages') {
             return { data: { id: 'msg-1' }, error: null };
           }
@@ -298,35 +309,47 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
 
   it('records which teammate sent the message', async () => {
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateMessageParams: { body: ['A1', 'Friday'] },
-      senderId: 'user-42',
-    });
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateMessageParams: { body: ['A1', 'Friday'] },
+        senderId: 'user-42',
+      }
+    );
     expect(captured.message?.sender_id).toBe('user-42');
   });
 
   it('leaves sender_id empty when no teammate is known', async () => {
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateMessageParams: { body: ['A1', 'Friday'] },
-    });
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateMessageParams: { body: ['A1', 'Friday'] },
+      }
+    );
     expect(captured.message?.sender_id).toBeNull();
   });
 
   it('reads body values out of the structured params shape too', async () => {
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateMessageParams: { body: ['B456', 'Monday'] },
-    });
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateMessageParams: { body: ['B456', 'Monday'] },
+      }
+    );
     expect(captured.message?.content_text).toBe(
       'Your order B456 ships on Monday'
     );
@@ -334,31 +357,36 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
 
   it("does not override the composer's pre-rendered text", async () => {
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateParams: ['A123', 'Friday'],
-      contentText: 'rendered by the composer',
-    });
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['A123', 'Friday'],
+        contentText: 'rendered by the composer',
+      }
+    );
     expect(captured.message?.content_text).toBe('rendered by the composer');
   });
 
   it("sends the local row's language when the caller names none", async () => {
-    sendTemplateMessage.mockClear();
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateParams: ['A123', 'Friday'],
-    });
-    // Previously pinned to 'en_US', which matched no row and made Meta
-    // reject the send as a missing translation.
-    expect(
-      (sendTemplateMessage.mock.calls[0] as unknown as [{ language: string }])[0]
-        .language
-    ).toBe('en');
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['A123', 'Friday'],
+      }
+    );
+    // Previously pinned to 'en_US', which matched no row and made the
+    // transport reject the send as a missing translation.
+    const request = wireRequests()[0];
+    expect(request.template.language).toBe('en');
   });
 
   it('leaves content_text null when the account has no local template row', async () => {
@@ -403,13 +431,17 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
 
   it('stores no media for a template without a media header', async () => {
     const captured: CapturedWrites = {};
-    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
-      conversationId: 'cv-1',
-      messageType: 'template',
-      templateName: 'order_update',
-      templateParams: ['A123', 'Friday'],
-      mediaUrl: 'https://cdn.example.com/ignored.png',
-    });
+    await sendMessageToConversation(
+      sendPathDb([TEMPLATE_ROW], captured),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['A123', 'Friday'],
+        mediaUrl: 'https://cdn.example.com/ignored.png',
+      }
+    );
     expect(captured.message?.media_url).toBeNull();
   });
 });
@@ -429,8 +461,6 @@ const BSUID = 'US.13491208655302741918';
 describe('sendMessageToConversation — BSUID recipients (#519)', () => {
   it('sends to the BSUID when the contact has no phone number', async () => {
     const captured: CapturedWrites = {};
-    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
-    vi.mocked(sendTextMessage).mockClear();
 
     await sendMessageToConversation(
       sendPathDb([], captured, { id: 'ct-1', phone: '', wa_user_id: BSUID }),
@@ -438,15 +468,11 @@ describe('sendMessageToConversation — BSUID recipients (#519)', () => {
       { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
     );
 
-    expect(vi.mocked(sendTextMessage)).toHaveBeenCalledWith(
-      expect.objectContaining({ to: BSUID })
-    );
+    expect(wireRequests().some((b) => b.to === BSUID)).toBe(true);
   });
 
   it('still prefers the phone number when the contact has both', async () => {
     const captured: CapturedWrites = {};
-    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
-    vi.mocked(sendTextMessage).mockClear();
 
     await sendMessageToConversation(
       sendPathDb([], captured, {
@@ -460,15 +486,11 @@ describe('sendMessageToConversation — BSUID recipients (#519)', () => {
 
     // Only the phone path supports the trunk-prefix variant retry, so
     // it wins whenever we have a usable number.
-    expect(vi.mocked(sendTextMessage)).toHaveBeenCalledWith(
-      expect.objectContaining({ to: '15551234567' })
-    );
+    expect(wireRequests().some((b) => b.to === '15551234567')).toBe(true);
   });
 
   it('falls back to the BSUID when the stored phone is unusable', async () => {
     const captured: CapturedWrites = {};
-    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
-    vi.mocked(sendTextMessage).mockClear();
 
     await sendMessageToConversation(
       sendPathDb([], captured, {
@@ -480,9 +502,7 @@ describe('sendMessageToConversation — BSUID recipients (#519)', () => {
       { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
     );
 
-    expect(vi.mocked(sendTextMessage)).toHaveBeenCalledWith(
-      expect.objectContaining({ to: BSUID })
-    );
+    expect(wireRequests().some((b) => b.to === BSUID)).toBe(true);
   });
 
   it('400s when the contact has neither a usable phone nor a BSUID', async () => {
@@ -526,7 +546,7 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     expect(applyPendingMessageStatuses).toHaveBeenCalledWith(
       expect.anything(),
       'acct-1',
-      'wamid.text'
+      'wamid.1'
     );
   });
 });

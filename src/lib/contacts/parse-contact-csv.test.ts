@@ -95,11 +95,23 @@ describe('parseContactCsv', () => {
       hasTagsColumn: true,
       hasCompanyColumn: false,
       rows: [
-        { phone: '+5511999990000', name: 'Ana', email: undefined, company: undefined, tagNames: ['VIP', 'Lead'] },
+        {
+          phone: '+5511999990000',
+          name: 'Ana',
+          email: undefined,
+          company: undefined,
+          tagNames: ['VIP', 'Lead'],
+        },
       ],
     };
-    expect(parseContactCsv('\uFEFFphone;name;tags\r\n+5511999990000;Ana;"VIP, Lead"')).toEqual(expected);
-    expect(parseContactCsv('phone\tname\ttags\n+5511999990000\tAna\tVIP; Lead')).toEqual(expected);
-    expect(parseContactCsv('\uFEFFphone,name,tags\n+5511999990000,Ana,"VIP, Lead"')).toEqual(expected);
+    expect(
+      parseContactCsv('\uFEFFphone;name;tags\r\n+5511999990000;Ana;"VIP, Lead"')
+    ).toEqual(expected);
+    expect(
+      parseContactCsv('phone\tname\ttags\n+5511999990000\tAna\tVIP; Lead')
+    ).toEqual(expected);
+    expect(
+      parseContactCsv('\uFEFFphone,name,tags\n+5511999990000,Ana,"VIP, Lead"')
+    ).toEqual(expected);
   });
 });

@@ -70,17 +70,17 @@ describe('phoneCountryOptions', () => {
     const options = phoneCountryOptions('en');
     expect(options).toHaveLength(PHONE_COUNTRIES.length);
     expect(options.find((o) => o.callingCode === '1')?.label).toBe(
-      'United States / Canada (+1)',
+      'United States / Canada (+1)'
     );
     expect(options.find((o) => o.callingCode === '91')?.label).toBe(
-      'India (+91)',
+      'India (+91)'
     );
   });
 
   it('sorts options by label', () => {
     const labels = phoneCountryOptions('en').map((o) => o.label);
     expect(labels).toEqual(
-      [...labels].sort((a, b) => a.localeCompare(b, 'en')),
+      [...labels].sort((a, b) => a.localeCompare(b, 'en'))
     );
   });
 });

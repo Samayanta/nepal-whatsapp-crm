@@ -56,7 +56,6 @@ export function templatePayloadColumns(payload: TemplatePayload) {
     header_type: payload.header_type ?? null,
     header_content: payload.header_content ?? null,
     header_media_url: payload.header_media_url ?? null,
-    header_handle: payload.header_handle ?? null,
     body_text: payload.body_text,
     footer_text: payload.footer_text ?? null,
     buttons: payload.buttons ?? null,

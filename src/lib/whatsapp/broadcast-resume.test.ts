@@ -202,7 +202,8 @@ const BROADCAST = {
   template_language: 'en_US',
 };
 
-const CONFIG = { phone_number_id: 'pn-1', access_token: 'tok' };
+// whatsapp_connection_state row (paired number = me set)
+const CONFIG = { me: '9779812345678' };
 
 function recipient(
   id: string,

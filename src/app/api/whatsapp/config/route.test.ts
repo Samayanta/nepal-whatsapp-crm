@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let callerRole = 'admin';
 let signedIn = true;
 
-/** Row the session client resolves for whatsapp_config (GET mirror). */
+/** Row the session client resolves for whatsapp_connection_state (GET). */
 let storedConfig: Record<string, unknown> | null = null;
 /** Row the session client resolves for whatsapp_connection_state. */
 let storedState: Record<string, unknown> | null = null;
@@ -33,10 +33,15 @@ function makeSessionClient() {
           };
         case 'accounts':
           return { data: { id: 'acct-1', name: 'Acme' }, error: null };
-        case 'whatsapp_config':
-          return { data: storedConfig, error: null };
-        case 'whatsapp_connection_state':
-          return { data: storedState, error: stateReadError };
+        case 'whatsapp_connection_state': {
+          // One row carries the connection fields AND the mirror flag;
+          // tests set either or both via storedState / storedConfig.
+          const row =
+            storedState || storedConfig
+              ? { ...(storedConfig ?? {}), ...(storedState ?? {}) }
+              : null;
+          return { data: row, error: stateReadError };
+        }
         default:
           return { data: null, error: null };
       }
@@ -87,11 +92,16 @@ vi.mock('@supabase/supabase-js', () => ({
         return b;
       });
       b.insert = vi.fn((row: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configInserts.push(row);
+        if (table === 'whatsapp_connection_state') configInserts.push(row);
         return b;
       });
       b.update = vi.fn((patch: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configUpdates.push({ patch, filters });
+        if (table === 'whatsapp_connection_state')
+          configUpdates.push({ patch, filters });
+        return b;
+      });
+      b.upsert = vi.fn((row: Record<string, unknown>) => {
+        if (table === 'whatsapp_connection_state') configInserts.push(row);
         return b;
       });
       b.maybeSingle = vi.fn(async () => ({
@@ -204,9 +214,7 @@ describe('POST /api/whatsapp/config (mirror setting)', () => {
     );
   }
 
-  it('updates mirror_inbound_media on an existing row', async () => {
-    serviceConfigRow = { id: 'cfg-1' };
-
+  it('upserts mirror_inbound_media on the connection-state row', async () => {
     const res = await postSetting({ mirror_inbound_media: false });
 
     expect(res.status).toBe(200);
@@ -214,24 +222,13 @@ describe('POST /api/whatsapp/config (mirror setting)', () => {
       success: true,
       mirror_inbound_media: false,
     });
-    expect(configUpdates).toHaveLength(1);
-    expect(configUpdates[0].patch).toEqual({ mirror_inbound_media: false });
-    expect(configUpdates[0].filters).toContainEqual(['account_id', 'acct-1']);
-    expect(configInserts).toHaveLength(0);
-  });
-
-  it('creates a bare settings row when none exists', async () => {
-    serviceConfigRow = null;
-
-    const res = await postSetting({ mirror_inbound_media: true });
-
-    expect(res.status).toBe(200);
+    // A single upsert keyed by account — no separate existence check.
     expect(configInserts).toHaveLength(1);
-    expect(configInserts[0]).toMatchObject({
+    expect(configInserts[0]).toEqual({
       account_id: 'acct-1',
-      user_id: 'user-1',
-      mirror_inbound_media: true,
+      mirror_inbound_media: false,
     });
+    expect(configUpdates).toHaveLength(0);
   });
 
   it('rejects a non-boolean body', async () => {

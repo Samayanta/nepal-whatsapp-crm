@@ -13,7 +13,10 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
-import { parseReferral, type ContactReferralSource } from '@/lib/contacts/referral-source';
+import {
+  parseReferral,
+  type ContactReferralSource,
+} from '@/lib/contacts/referral-source';
 
 /** Row select that embeds the contact's tags for serialization. */
 export const CONTACT_SELECT = '*, contact_tags(tags(*))';
@@ -72,21 +75,12 @@ export function serializeContact(row: Record<string, unknown>): ApiContact {
  * always attributed to the same human. API callers have no logged-in
  * user, so — like the inbound webhook — we attribute writes to the
  * **WhatsApp config owner** (the webhook's own convention). Contacts
- * can be created before WhatsApp is connected, so we fall back to the
- * account owner when there's no config yet.
+ * contacts can be created before WhatsApp is connected.
  */
 export async function resolveAuditUserId(
   db: SupabaseClient,
   accountId: string
 ): Promise<string> {
-  const { data: config } = await db
-    .from('whatsapp_config')
-    .select('user_id')
-    .eq('account_id', accountId)
-    .maybeSingle();
-  const configOwner = config?.user_id as string | undefined;
-  if (configOwner) return configOwner;
-
   const { data: account } = await db
     .from('accounts')
     .select('owner_user_id')
@@ -231,9 +225,7 @@ async function syncContactTags(
   if (readErr) {
     throw new ContactError('Failed to read contact tags', 500);
   }
-  const existing = new Set(
-    (current ?? []).map((r) => r.tag_id as string)
-  );
+  const existing = new Set((current ?? []).map((r) => r.tag_id as string));
 
   const toAdd = [...desired].filter((id) => !existing.has(id));
   const toRemove = removeUnrequested

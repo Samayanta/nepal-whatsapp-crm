@@ -535,16 +535,6 @@ export function TemplateManager() {
                         {template.footer_text}
                       </p>
                     )}
-                    {(template.rejection_reason ||
-                      template.submission_error) && (
-                      <div className="flex items-start gap-1.5 rounded border border-red-900/40 bg-red-950/20 px-2 py-1.5 text-xs text-red-400">
-                        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                        <span>
-                          {template.rejection_reason ||
-                            template.submission_error}
-                        </span>
-                      </div>
-                    )}
                   </div>
                   <div className="ml-2 flex shrink-0 items-center gap-1">
                     {/* Templates are local content: any row can be

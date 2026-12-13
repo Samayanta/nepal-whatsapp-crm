@@ -11,16 +11,16 @@
 //           pinnedFetch (DNS-rebinding-safe), the one exception to the
 //           no-public-URLs rule, kept for old rows only.
 
+import { downloadMediaMessage, type WAMessage } from '@whiskeysockets/baileys';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  downloadMediaMessage,
-  type WAMessage,
-} from '@whiskeysockets/baileys'
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { mirrorInboundMedia, MIRROR_BUCKET } from '@/lib/whatsapp/mirror-inbound-media'
-import { MEDIA_MAX_BYTES as BUCKET_MAX_BYTES } from '@/lib/storage/upload-media'
-import { parseMediaUrl } from '@/lib/storage/media-ref'
-import { pinnedFetch } from '@/lib/webhooks/pinned-fetch'
-import { baileysLogger, log } from './logger'
+  mirrorInboundMedia,
+  MIRROR_BUCKET,
+} from '@/lib/whatsapp/mirror-inbound-media';
+import { MEDIA_MAX_BYTES as BUCKET_MAX_BYTES } from '@/lib/storage/upload-media';
+import { parseMediaUrl } from '@/lib/storage/media-ref';
+import { pinnedFetch } from '@/lib/webhooks/pinned-fetch';
+import { baileysLogger, log } from './logger';
 
 /**
  * Download one inbound media message and store it durably.
@@ -30,15 +30,15 @@ import { baileysLogger, log } from './logger'
  *          — the pipeline then renders the caption only.
  */
 export async function storeInboundMedia(args: {
-  db: SupabaseClient
-  accountId: string
-  msg: WAMessage
+  db: SupabaseClient;
+  accountId: string;
+  msg: WAMessage;
 }): Promise<string | null> {
-  const { db, accountId, msg } = args
-  const media = mediaOf(msg)
-  if (!media) return null
+  const { db, accountId, msg } = args;
+  const media = mediaOf(msg);
+  if (!media) return null;
 
-  const mediaId = msg.key.id ?? `${accountId}-${Date.now()}`
+  const mediaId = msg.key.id ?? `${accountId}-${Date.now()}`;
 
   return mirrorInboundMedia({
     storage: db.storage,
@@ -55,34 +55,42 @@ export async function storeInboundMedia(args: {
     fileName: media.fileName ?? null,
     messageTimestamp: String(msg.messageTimestamp ?? ''),
     download: async () => {
-      const buffer = await downloadMediaMessage(msg, 'buffer', {}, {
-        logger: baileysLogger(false),
-        reuploadRequest: async (m) => m,
-      })
+      const buffer = await downloadMediaMessage(
+        msg,
+        'buffer',
+        {},
+        {
+          logger: baileysLogger(false),
+          reuploadRequest: async (m) => m,
+        }
+      );
       if (buffer && buffer.byteLength > BUCKET_MAX_BYTES) {
         log('warn', 'media:inbound_oversized', {
           messageId: mediaId,
           bytes: buffer.byteLength,
-        })
-        throw new Error(`inbound media exceeds the ${BUCKET_MAX_BYTES}-byte bucket limit`)
+        });
+        throw new Error(
+          `inbound media exceeds the ${BUCKET_MAX_BYTES}-byte bucket limit`
+        );
       }
       return {
         buffer: buffer as Buffer,
         contentType: media.mimetype ?? 'application/octet-stream',
-      }
+      };
     },
-  })
+  });
 }
 
 interface MediaInfo {
-  mimetype?: string
-  fileLength?: number | string
-  fileName?: string | null
+  mimetype?: string;
+  fileLength?: number | string;
+  fileName?: string | null;
 }
 
 /** Extract the (normalized) media descriptor of a message, if any. */
 export function mediaOf(msg: WAMessage): MediaInfo | null {
-  const m = (msg.message ?? {}) as Record<string, any>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const m = (msg.message ?? {}) as Record<string, any>;
   for (const key of [
     'imageMessage',
     'videoMessage',
@@ -90,10 +98,11 @@ export function mediaOf(msg: WAMessage): MediaInfo | null {
     'documentMessage',
     'stickerMessage',
   ]) {
-    const content = m[key]
+    const content = m[key];
     if (content) {
       return {
-        mimetype: typeof content.mimetype === 'string' ? content.mimetype : undefined,
+        mimetype:
+          typeof content.mimetype === 'string' ? content.mimetype : undefined,
         fileLength:
           typeof content.fileLength === 'number'
             ? content.fileLength
@@ -102,12 +111,12 @@ export function mediaOf(msg: WAMessage): MediaInfo | null {
               : undefined,
         fileName:
           key === 'documentMessage'
-            ? (content.title || content.filename || null)
+            ? content.title || content.filename || null
             : null,
-      }
+      };
     }
   }
-  return null
+  return null;
 }
 
 /**
@@ -121,39 +130,48 @@ export function mediaOf(msg: WAMessage): MediaInfo | null {
 export async function mediaBytesForSend(
   db: SupabaseClient,
   accountId: string,
-  mediaUrl: string,
+  mediaUrl: string
 ): Promise<{ buffer: Buffer; contentType: string | null }> {
-  const ref = parseMediaUrl(mediaUrl)
+  const ref = parseMediaUrl(mediaUrl);
   if (ref) {
     // Tenancy: the ref's path must live under THIS account's folder.
     if (ref.owner.kind === 'account' && ref.owner.id !== accountId) {
-      throw new Error('Media object does not belong to this account')
+      throw new Error('Media object does not belong to this account');
     }
-    const { data, error } = await db.storage.from(ref.bucket).download(ref.path)
+    const { data, error } = await db.storage
+      .from(ref.bucket)
+      .download(ref.path);
     if (error || !data) {
-      throw new Error(`Failed to read media object: ${error?.message ?? 'empty body'}`)
+      throw new Error(
+        `Failed to read media object: ${error?.message ?? 'empty body'}`
+      );
     }
-    const buffer = Buffer.from(await data.arrayBuffer())
+    const buffer = Buffer.from(await data.arrayBuffer());
     if (buffer.byteLength > BUCKET_MAX_BYTES) {
-      throw new Error(`Media object exceeds the ${BUCKET_MAX_BYTES}-byte limit`)
+      throw new Error(
+        `Media object exceeds the ${BUCKET_MAX_BYTES}-byte limit`
+      );
     }
-    return { buffer, contentType: data.type || null }
+    return { buffer, contentType: data.type || null };
   }
 
   // Legacy public URL (rows saved before the bucket-only rule).
-  const parsed = new URL(mediaUrl)
+  const parsed = new URL(mediaUrl);
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Unsupported media URL')
+    throw new Error('Unsupported media URL');
   }
-  const res = await pinnedFetch(mediaUrl, { method: 'GET', redirect: 'manual' })
+  const res = await pinnedFetch(mediaUrl, {
+    method: 'GET',
+    redirect: 'manual',
+  });
   if (!res.ok) {
-    throw new Error(`Failed to fetch media URL (HTTP ${res.status})`)
+    throw new Error(`Failed to fetch media URL (HTTP ${res.status})`);
   }
-  const buffer = Buffer.from(await res.arrayBuffer())
+  const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.byteLength > BUCKET_MAX_BYTES) {
-    throw new Error(`Media exceeds the ${BUCKET_MAX_BYTES}-byte limit`)
+    throw new Error(`Media exceeds the ${BUCKET_MAX_BYTES}-byte limit`);
   }
-  return { buffer, contentType: res.headers.get('content-type') }
+  return { buffer, contentType: res.headers.get('content-type') };
 }
 
-export { MIRROR_BUCKET }
+export { MIRROR_BUCKET };

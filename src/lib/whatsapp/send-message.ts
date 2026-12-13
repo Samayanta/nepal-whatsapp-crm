@@ -29,7 +29,6 @@ import {
   interactivePayloadPreviewText,
   type InteractiveMessagePayload,
 } from '@/lib/whatsapp/interactive';
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   phoneVariants,
@@ -116,8 +115,13 @@ export function validateSendMessageParams(params: {
   templateName?: string | null;
   interactivePayload?: InteractiveMessagePayload | null;
 }): void {
-  const { messageType, contentText, mediaUrl, templateName, interactivePayload } =
-    params;
+  const {
+    messageType,
+    contentText,
+    mediaUrl,
+    templateName,
+    interactivePayload,
+  } = params;
 
   if (!messageType) {
     throw new SendMessageError('bad_request', 'message_type is required', 400);
@@ -253,37 +257,21 @@ export async function sendMessageToConversation(
   const hasValidPhone = resolvedTarget.isPhone;
   const sanitizedPhone = hasValidPhone ? sendTarget : '';
 
-  // WhatsApp config, account-scoped.
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('*')
+  // Fail fast when no WhatsApp number is paired. The worker-owned
+  // whatsapp_connection_state carries `me` (the digits of the linked
+  // number) exactly when a pairing exists.
+  const { data: connection } = await db
+    .from('whatsapp_connection_state')
+    .select('me')
     .eq('account_id', accountId)
-    .single();
+    .maybeSingle();
 
-  if (configError || !config) {
+  if (!connection?.me) {
     throw new SendMessageError(
       'whatsapp_not_configured',
       'WhatsApp not configured. Please set up your WhatsApp integration first.',
       400
     );
-  }
-
-  const accessToken = decrypt(config.access_token);
-
-  // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
-  if (isLegacyFormat(config.access_token)) {
-    void supabaseAdmin()
-      .from('whatsapp_config')
-      .update({ access_token: encrypt(accessToken) })
-      .eq('id', config.id)
-      .then(({ error }: { error: { message: string } | null }) => {
-        if (error) {
-          console.warn(
-            '[send-message] access_token GCM upgrade failed:',
-            error.message
-          );
-        }
-      });
   }
 
   // Resolve the reply target to its Meta message_id. The parent must
@@ -365,7 +353,8 @@ export async function sendMessageToConversation(
       : messageType === 'template'
         ? resolvedTemplateMedia &&
           (templateRow?.header_type === 'image' ||
-            templateRow?.header_type === 'video')
+            templateRow?.header_type === 'video' ||
+            templateRow?.header_type === 'document')
           ? (templateRow!.header_type as SendKind)
           : 'text'
         : (messageType as SendKind);
@@ -384,9 +373,7 @@ export async function sendMessageToConversation(
             ? interactivePayload!.body
             : (contentText ?? null),
       mediaUrl:
-        messageType === 'template'
-          ? resolvedTemplateMedia
-          : (mediaUrl ?? null),
+        messageType === 'template' ? resolvedTemplateMedia : (mediaUrl ?? null),
       filename: filename ?? null,
       interactive: messageType === 'interactive' ? interactivePayload : null,
       contextMessageId: contextMessageId ?? null,
@@ -412,7 +399,9 @@ export async function sendMessageToConversation(
   try {
     // Variants only make sense for a phone number — a BSUID is opaque
     // and has exactly one correct form, so it gets a single attempt.
-    const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
+    const variants = hasValidPhone
+      ? phoneVariants(sanitizedPhone)
+      : [sendTarget];
     let lastError: unknown = null;
 
     for (const variant of variants) {
@@ -425,7 +414,9 @@ export async function sendMessageToConversation(
         // Typed (adapter) or string-matched (legacy Meta error)
         // recipient rejections — either way the next variant may land.
         if (
-          !(err instanceof MessagingError && err.code === 'recipient_not_found') &&
+          !(
+            err instanceof MessagingError && err.code === 'recipient_not_found'
+          ) &&
           !isRecipientNotAllowedError(
             err instanceof Error ? err.message : String(err)
           )

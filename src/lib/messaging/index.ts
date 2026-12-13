@@ -2,39 +2,35 @@
 // Messaging engine selection.
 //
 // MESSAGING_PROVIDER picks the adapter wired behind the send core:
-//   'meta'   — interim Cloud API transport (Phase 2 default; deleted
-//              at Phase 3 exit, DECISIONS D-017)
-//   'worker' — the Baileys worker via its internal HTTP API (Phase 3)
+//   'worker' — the Baileys worker via its internal HTTP API (default
+//              since the Phase 3 transport swap, DECISIONS D-017)
 //   'none'   — NoopAdapter: typed not-paired errors everywhere
+//   'meta'   — REMOVED at Phase 3 exit; the value now fails safe.
 //
-// The default is 'meta' until Phase 3 flips it to 'worker'. Passing
-// the caller's db client binds the Meta adapter to the same
-// RLS/tenancy path the caller already uses (service contexts pass
-// their own admin client); the worker adapter ignores it.
+// The db client parameter is kept for call-site stability; the worker
+// adapter ignores it (the worker owns its own DB access).
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { MessagingAdapter } from './adapter';
 import { NoopAdapter } from './noop-adapter';
-import { MetaAdapter } from './meta-adapter';
 import { getWorkerMessagingClient } from './worker-client';
 
-export type MessagingProvider = 'meta' | 'worker' | 'none';
+export type MessagingProvider = 'worker' | 'none';
 
-export function getMessagingAdapter(db?: SupabaseClient): MessagingAdapter {
-  const provider = (process.env.MESSAGING_PROVIDER ??
-    'meta') as MessagingProvider;
+export function getMessagingAdapter(_db?: SupabaseClient): MessagingAdapter {
+  const provider = (process.env.MESSAGING_PROVIDER ?? 'worker') as
+    MessagingProvider | 'meta' | (string & {});
 
   switch (provider) {
     case 'none':
       return new NoopAdapter();
     case 'worker':
       return getWorkerMessagingClient();
-    case 'meta':
-      return new MetaAdapter(db);
     default:
-      // Unknown value: fail safe rather than silently sending.
+      // Unknown or removed value ('meta' was deleted with the Cloud
+      // API transport): fail safe rather than silently sending.
       console.warn(
         `[messaging] unknown MESSAGING_PROVIDER "${String(provider)}"; defaulting to NoopAdapter`
       );
