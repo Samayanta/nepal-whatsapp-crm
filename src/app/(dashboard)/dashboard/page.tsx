@@ -16,6 +16,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useRealtime } from '@/hooks/use-realtime';
 import { Button } from '@/components/ui/button';
 import { loadActivity } from '@/lib/dashboard/queries';
+import { isBusinessNameSet } from '@/lib/dashboard/overview';
 import type { ActivityItem } from '@/lib/dashboard/types';
 import {
   browserTimeZone,
@@ -60,6 +61,10 @@ function DashboardPageInner() {
   const [failed, setFailed] = useState(false);
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [activityLoading, setActivityLoading] = useState(true);
+  const [account, setAccount] = useState<{
+    name: string;
+    role: string;
+  } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const requestRef = useRef(0);
   const debounceRef = useRef<number | null>(null);
@@ -83,6 +88,23 @@ function DashboardPageInner() {
   useEffect(() => {
     refresh(range);
   }, [range, refresh]);
+
+  // Onboarding signal (P4-07): the account name + caller role, for
+  // the SetupChecklist's business-name step and its inline rename.
+  const refreshAccount = useCallback(() => {
+    fetch('/api/account', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (body?.account) {
+          setAccount({ name: body.account.name ?? '', role: body.role });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshAccount();
+  }, [refreshAccount]);
 
   useEffect(() => {
     loadActivity(createClient(), 50)
@@ -164,7 +186,15 @@ function DashboardPageInner() {
       />
 
       {data && needsSetup(data.setup) ? (
-        <SetupChecklist setup={data.setup} />
+        <SetupChecklist
+          setup={{
+            ...data.setup,
+            businessNameSet: isBusinessNameSet(account?.name),
+          }}
+          currentName={account?.name ?? ''}
+          canRename={account?.role === 'owner' || account?.role === 'admin'}
+          onRenamed={refreshAccount}
+        />
       ) : (
         <>
           <AttentionRow data={data} now={now} onlineCount={onlineCount} />

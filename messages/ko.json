@@ -310,6 +310,15 @@
             "title": "팀원 초대",
             "description": "인박스를 공유하고 대화를 배정하세요.",
             "action": "초대"
+          },
+          "businessName": {
+            "title": "비즈니스 이름 정하기",
+            "description": "가입 시 사용한 이메일 대신 트레킹 회사 이름으로 워크스페이스 이름을 바꾸세요.",
+            "action": "설정 열기",
+            "inputLabel": "비즈니스 이름",
+            "save": "이름 저장",
+            "saving": "저장 중…",
+            "failed": "이름을 저장하지 못했습니다. 다시 시도하세요."
           }
         },
         "previewTitle": "여기에 지표가 표시됩니다",
@@ -329,7 +338,8 @@
   "Inbox": {
     "page": {
       "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
-      "openConversationFailed": "대화를 열 수 없습니다. 받은편지함을 새로고침한 후 다시 시도하세요."
+      "openConversationFailed": "대화를 열 수 없습니다. 받은편지함을 새로고침한 후 다시 시도하세요.",
+      "whatsappOpenSettings": "WhatsApp 설정 열기"
     },
     "conversationList": {
       "searchPlaceholder": "대화 검색...",
@@ -1913,7 +1923,8 @@
       "resetConfirmAction": "초기화 확인",
       "resetWarning": "이 서버에 저장된 세션을 지웁니다. 휴대폰의 연결된 기기 항목은 유지되며, 이후 다시 연결하면 됩니다.",
       "resetFailed": "세션을 초기화하지 못했습니다.",
-      "qrImageAlt": "WhatsApp 연결 QR 코드"
+      "qrImageAlt": "WhatsApp 연결 QR 코드",
+      "disclosure": "비공식 연동: 이 연결은 공식 WhatsApp 비즈니스 플랫폼이 아닌 WhatsApp 웹 프로토콜(Baileys)을 사용합니다. WhatsApp 이용약관을 위반하며 번호가 정지될 수 있습니다 — 잃어도 괜찮은 번호를 사용하세요. 계속하기 전에 README의 고지를 확인하세요."
     },
     "sections": {
       "overview": "개요",

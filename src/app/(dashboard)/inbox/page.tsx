@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
@@ -623,6 +624,12 @@ function InboxPageInner() {
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
           <WifiOff className="h-4 w-4 text-amber-400" />
           <p className="text-xs text-amber-400">{t('whatsappNotConnected')}</p>
+          <Link
+            href="/settings?tab=whatsapp"
+            className="text-xs font-medium text-amber-400 underline underline-offset-2 hover:text-amber-300"
+          >
+            {t('whatsappOpenSettings')}
+          </Link>
         </div>
       )}
 

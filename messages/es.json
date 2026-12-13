@@ -310,6 +310,15 @@
             "title": "Invita a un compañero",
             "description": "Comparte la bandeja de entrada y asigna conversaciones.",
             "action": "Invitar"
+          },
+          "businessName": {
+            "title": "Ponle nombre a tu negocio",
+            "description": "Renombra el espacio de trabajo de tu correo de registro al nombre de tu empresa de trekking.",
+            "action": "Abrir configuración",
+            "inputLabel": "Nombre del negocio",
+            "save": "Guardar nombre",
+            "saving": "Guardando…",
+            "failed": "No se pudo guardar el nombre. Inténtalo de nuevo."
           }
         },
         "previewTitle": "Aquí aparecerán tus cifras",
@@ -329,7 +338,8 @@
   "Inbox": {
     "page": {
       "whatsappNotConnected": "WhatsApp® no está conectado. Ve a Configuración para conectar tu cuenta.",
-      "openConversationFailed": "No se pudo abrir la conversación. Actualiza la bandeja de entrada e inténtalo de nuevo."
+      "openConversationFailed": "No se pudo abrir la conversación. Actualiza la bandeja de entrada e inténtalo de nuevo.",
+      "whatsappOpenSettings": "Abrir configuración de WhatsApp"
     },
     "conversationList": {
       "searchPlaceholder": "Buscar conversaciones...",
@@ -1913,7 +1923,8 @@
       "resetConfirmAction": "Confirmar restablecimiento",
       "resetWarning": "Borra la sesión guardada en este servidor. El teléfono mantiene su dispositivo vinculado; vincúlalo de nuevo después.",
       "resetFailed": "No se pudo restablecer la sesión.",
-      "qrImageAlt": "Código QR de vinculación de WhatsApp"
+      "qrImageAlt": "Código QR de vinculación de WhatsApp",
+      "disclosure": "Integración no oficial: esta conexión usa el protocolo WhatsApp Web (Baileys), no la Plataforma Oficial de WhatsApp Business. Viola los Términos de Servicio de WhatsApp y el número puede ser baneado — usa un número que puedas permitirte perder. Lee el aviso en el README antes de continuar."
     },
     "sections": {
       "overview": "Resumen",

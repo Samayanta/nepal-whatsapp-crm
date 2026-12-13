@@ -310,6 +310,15 @@
             "title": "Convide um colega",
             "description": "Compartilhe a caixa de entrada e atribua conversas.",
             "action": "Convidar"
+          },
+          "businessName": {
+            "title": "Dê um nome ao seu negócio",
+            "description": "Renomeie o espaço de trabalho do seu e-mail de cadastro para o nome da sua empresa de trekking.",
+            "action": "Abrir configurações",
+            "inputLabel": "Nome do negócio",
+            "save": "Salvar nome",
+            "saving": "Salvando…",
+            "failed": "Não foi possível salvar o nome. Tente novamente."
           }
         },
         "previewTitle": "Seus números vão aparecer aqui",
@@ -329,7 +338,8 @@
   "Inbox": {
     "page": {
       "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta.",
-      "openConversationFailed": "Não foi possível abrir a conversa. Atualize a caixa de entrada e tente novamente."
+      "openConversationFailed": "Não foi possível abrir a conversa. Atualize a caixa de entrada e tente novamente.",
+      "whatsappOpenSettings": "Abrir configurações do WhatsApp"
     },
     "conversationList": {
       "searchPlaceholder": "Buscar conversas...",
@@ -1913,7 +1923,8 @@
       "resetConfirmAction": "Confirmar redefinição",
       "resetWarning": "Apaga a sessão salva neste servidor. O telefone mantém o dispositivo vinculado — vincule novamente depois.",
       "resetFailed": "Falha ao redefinir a sessão.",
-      "qrImageAlt": "QR code de vinculação do WhatsApp"
+      "qrImageAlt": "QR code de vinculação do WhatsApp",
+      "disclosure": "Integração não oficial: esta conexão usa o protocolo WhatsApp Web (Baileys), não a Plataforma Oficial WhatsApp Business. Ela viola os Termos de Serviço do WhatsApp e o número pode ser banido — use um número que você possa perder. Leia o aviso no README antes de continuar."
     },
     "sections": {
       "overview": "Visão geral",

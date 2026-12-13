@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -15,11 +17,57 @@ import {
 import { setupSteps, type OverviewSetup } from '@/lib/dashboard/overview';
 import { cn } from '@/lib/utils';
 
-export function SetupChecklist({ setup }: { setup: OverviewSetup }) {
+interface SetupChecklistProps {
+  setup: OverviewSetup;
+  /** Current account name — for the inline business-name rename. */
+  currentName?: string;
+  /** Rename is Admin+; others get the plain settings link. */
+  canRename?: boolean;
+  /** Notify the parent to refetch (the overview flags its account). */
+  onRenamed?: () => void;
+}
+
+export function SetupChecklist({
+  setup,
+  currentName = '',
+  canRename = false,
+  onRenamed,
+}: SetupChecklistProps) {
   const t = useTranslations('Dashboard.overview.setup');
   const steps = setupSteps(setup);
   const done = steps.filter((s) => s.done).length;
   const nextId = steps.find((s) => !s.done)?.id;
+
+  // Inline rename for the business-name step (P4-07). This is the only
+  // step without a destination page: the name edit happens here, via
+  // the same PATCH /api/account the settings API exposes.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState(false);
+
+  async function saveName() {
+    const name = (nameDraft ?? '').trim();
+    if (!name || name === currentName) return;
+    setSavingName(true);
+    setNameError(false);
+    try {
+      const res = await fetch('/api/account', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) {
+        setNameError(true);
+        return;
+      }
+      setNameDraft(null);
+      onRenamed?.();
+    } catch {
+      setNameError(true);
+    } finally {
+      setSavingName(false);
+    }
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -77,17 +125,58 @@ export function SetupChecklist({ setup }: { setup: OverviewSetup }) {
                       {t(`steps.${s.id}.description`)}
                     </p>
                   ) : null}
+                  {s.id === 'businessName' && nameError ? (
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                      {t('steps.businessName.failed')}
+                    </p>
+                  ) : null}
                 </div>
                 {!s.done ? (
-                  <Link
-                    href={s.href}
-                    className={buttonVariants({
-                      variant: s.id === nextId ? 'default' : 'outline',
-                      size: 'sm',
-                    })}
-                  >
-                    {t(`steps.${s.id}.action`)}
-                  </Link>
+                  s.id === 'businessName' && canRename ? (
+                    <form
+                      className="flex items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void saveName();
+                      }}
+                    >
+                      <label className="sr-only" htmlFor="business-name-input">
+                        {t('steps.businessName.inputLabel')}
+                      </label>
+                      <input
+                        id="business-name-input"
+                        type="text"
+                        value={nameDraft ?? currentName}
+                        maxLength={120}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        className="border-input bg-background h-8 w-44 rounded-md border px-2 text-sm"
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant={s.id === nextId ? 'default' : 'outline'}
+                        disabled={
+                          savingName ||
+                          (nameDraft ?? '').trim().length === 0 ||
+                          (nameDraft ?? '').trim() === currentName
+                        }
+                      >
+                        {savingName
+                          ? t('steps.businessName.saving')
+                          : t('steps.businessName.save')}
+                      </Button>
+                    </form>
+                  ) : (
+                    <Link
+                      href={s.href}
+                      className={buttonVariants({
+                        variant: s.id === nextId ? 'default' : 'outline',
+                        size: 'sm',
+                      })}
+                    >
+                      {t(`steps.${s.id}.action`)}
+                    </Link>
+                  )
                 ) : null}
               </li>
             ))}

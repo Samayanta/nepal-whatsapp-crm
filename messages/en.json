@@ -310,6 +310,15 @@
             "title": "Invite a teammate",
             "description": "Share the inbox and assign conversations.",
             "action": "Invite"
+          },
+          "businessName": {
+            "title": "Name your business",
+            "description": "Rename the workspace from your signup email to your trekking company's name.",
+            "action": "Open settings",
+            "inputLabel": "Business name",
+            "save": "Save name",
+            "saving": "Saving…",
+            "failed": "Could not save the name. Try again."
           }
         },
         "previewTitle": "Your numbers will show up here",
@@ -329,7 +338,8 @@
   "Inbox": {
     "page": {
       "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
-      "openConversationFailed": "Couldn't open the conversation. Refresh the inbox and try again."
+      "openConversationFailed": "Couldn't open the conversation. Refresh the inbox and try again.",
+      "whatsappOpenSettings": "Open WhatsApp settings"
     },
     "conversationList": {
       "searchPlaceholder": "Search conversations...",
@@ -1913,7 +1923,8 @@
       "resetConfirmAction": "Confirm reset",
       "resetWarning": "Wipes the stored session on this server. The phone keeps its linked-device entry — link it again after resetting.",
       "resetFailed": "Reset failed.",
-      "qrImageAlt": "WhatsApp pairing QR code"
+      "qrImageAlt": "WhatsApp pairing QR code",
+      "disclosure": "Unofficial integration: this connects via the WhatsApp Web protocol (Baileys), not the official WhatsApp Business Platform. It violates WhatsApp’s Terms of Service and the number can be banned — use a number you can afford to lose. See the README’s disclosure before proceeding."
     },
     "sections": {
       "overview": "Overview",

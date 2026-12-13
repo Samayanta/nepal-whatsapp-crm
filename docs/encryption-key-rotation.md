@@ -8,9 +8,9 @@ that key, for example after it may have leaked.
 
 ## How keys are chosen
 
-| Variable | Meaning |
-| --- | --- |
-| `ENCRYPTION_KEY` | 64 hex characters. Always key id **1**. |
+| Variable          | Meaning                                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENCRYPTION_KEY`  | 64 hex characters. Always key id **1**.                                                                                                       |
 | `ENCRYPTION_KEYS` | Optional comma-separated `<id>:<64 hex>` list, e.g. `2:<hex>,1:<hex>`. Ids are positive integers; a `v` prefix (`v2:<hex>`) is also accepted. |
 
 - The key with the **highest id** encrypts every new value. List order
@@ -61,6 +61,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    value is listed by table, row id and column, and the script exits
    with code 1; that row cannot be decrypted with any configured key and
    needs to be saved again in the dashboard.
+
 3. **Retire the old key.** Once a real run reports `rotated 0` and
    `failed 0` everywhere, remove `ENCRYPTION_KEY` (and any `1:` entry)
    so only `ENCRYPTION_KEYS=2:<new key>` remains, then restart.

@@ -5,6 +5,7 @@ import {
   engineErrorResponse,
   requireEngineAdmin,
 } from '@/lib/whatsapp/engine-actions';
+import { writeAudit } from '@/lib/audit/log';
 
 /**
  * POST /api/whatsapp/pair
@@ -20,7 +21,7 @@ import {
 export async function POST() {
   const auth = await requireEngineAdmin();
   if (!auth.ok) return auth.response;
-  const { accountId } = auth;
+  const { accountId, userId } = auth;
 
   try {
     const adapter = getMessagingAdapter();
@@ -35,6 +36,11 @@ export async function POST() {
       );
     }
     const qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 });
+    void writeAudit({
+      accountId,
+      actorUserId: userId,
+      action: 'whatsapp.pairing_started',
+    });
     return NextResponse.json({ qr, qrDataUrl });
   } catch (error) {
     return engineErrorResponse(error);

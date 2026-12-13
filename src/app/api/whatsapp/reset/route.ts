@@ -4,6 +4,7 @@ import {
   engineErrorResponse,
   requireEngineAdmin,
 } from '@/lib/whatsapp/engine-actions';
+import { writeAudit } from '@/lib/audit/log';
 
 /**
  * POST /api/whatsapp/reset
@@ -15,11 +16,16 @@ import {
 export async function POST() {
   const auth = await requireEngineAdmin();
   if (!auth.ok) return auth.response;
-  const { accountId } = auth;
+  const { accountId, userId } = auth;
 
   try {
     const adapter = getMessagingAdapter();
     await adapter.resetSession(accountId);
+    void writeAudit({
+      accountId,
+      actorUserId: userId,
+      action: 'whatsapp.session_reset',
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
     return engineErrorResponse(error);

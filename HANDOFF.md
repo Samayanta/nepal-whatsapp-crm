@@ -27,6 +27,7 @@ extend that function or the suite fails). All gates green (2,009 tests).
 ## Session 4 instructions — PHASE 2: inbound extraction — DONE (session 4)
 
 P2-02/P2-03/P2-04 completed in session 4 (= conversation session 3):
+
 - `src/lib/messaging/inbound/{types,contact,status,reaction,message}.ts`
   — verbatim extraction, db-injected; webhook route is a ~330-line Meta
   translation layer (GET verify, HMAC, config resolution, template
@@ -39,6 +40,7 @@ P2-02/P2-03/P2-04 completed in session 4 (= conversation session 3):
 ## Session 5 instructions — PHASE 2 close: P2-06…P2-12 — DONE (session 5)
 
 Transport-dead feature removal is complete. What changed:
+
 - Templates are LOCAL content: POST /api/whatsapp/templates creates
   APPROVED rows; templates/[id] PATCH/DELETE are local-only; submit
   and sync routes deleted. The broadcast wizard + inbox picker still
@@ -48,11 +50,11 @@ Transport-dead feature removal is complete. What changed:
   POST saves ONLY mirror_inbound_media (upserts the whatsapp_config
   row); DELETE unchanged (drops the row). /api/whatsapp/health reads
   connection state. verify-registration + waba-pairing + phone-health
-  + template-webhook + template-components + template-status-normalize
-  + template-category-edit + template-header-handle + verify-token are
-  DELETED (with tests); meta-api.ts lost its 10 registration/lifecycle
-  exports (keeps send/media/interactive/reaction/typing + media proxy
-  + TemplatePassthrough sendTemplateMessage).
+  - template-webhook + template-components + template-status-normalize
+  - template-category-edit + template-header-handle + verify-token are
+    DELETED (with tests); meta-api.ts lost its 10 registration/lifecycle
+    exports (keeps send/media/interactive/reaction/typing + media proxy
+  - TemplatePassthrough sendTemplateMessage).
 - P2-08: automations/meta-send.ts, flows/meta-send.ts (text/media/
   interactive), broadcast-core deliverBroadcast, api/whatsapp/broadcast
   all send through getMessagingAdapter(db). engine-send's variant
@@ -102,7 +104,19 @@ integrity test now honors DROP TABLE. Gates: tsc clean, 158 files
 1695/1695, lint 0 errors, build green, grep gate clean (src/ +
 worker/ have zero Meta transport references).
 
-## Session 9 results — worker boots + LIVE WhatsApp proven (this session)
+## RELEASE 1.0.0 SHIPPED (session 9) — see TASKS.md + FINAL_RELEASE_REPORT
+
+Onboarding business-name step (SetupChecklist inline rename),
+audit_logs (073) wired into whatsapp lifecycle + rename, inbox banner
+settings link, in-product + i18n'd unofficial-integration disclosure,
+.env.example cleaned (dead META_APP_SECRET), ops scripts, full docs
+set, LICENSES.md generated, gates green (1705/1705, 0 lint errors,
+build 0), release ZIP in download/, v1.0.0 tagged + pushed.
+
+OPERATOR-side leftovers (first real run): docker compose up --build
+(TEST F), real-device pairing (TEST G — INSTALLATION.md step 5).
+
+## Session 9 results — worker boots + LIVE WhatsApp proven (previous session)
 
 The strip-types boot had never been smoked; it took four fixes (all
 committed): parameter properties → explicit fields (socket/send/
@@ -208,8 +222,8 @@ order:
    makeWASocket seam — socket.ts calls makeWASocket directly today;
    inject it as a constructor param (default real) so tests can drive
    connection.update/qr/close sequences and assert state transitions
-   + statusWriter calls. Same pattern for server contract tests
-   (supertest-style against startWorkerServer with a fake deps).
+   - statusWriter calls. Same pattern for server contract tests
+     (supertest-style against startWorkerServer with a fake deps).
 3. **QR UI** (P3-10): whatsapp-config.tsx — replace the interim
    pairing card with a scan screen: POST /api/whatsapp/pair route
    (new; admin-gated; calls getMessagingAdapter().startPairing),
@@ -231,7 +245,7 @@ order:
    `mirror_inbound_media` column to whatsapp_connection_state
    (worker-written? No—admin-written via new route) — DISCUSS in
    DECISIONS D-022 before 072. Grep gate: `grep -rn
-   "graph.facebook.com\|META_\|waba\|verify_token" src/` clean.
+"graph.facebook.com\|META_\|waba\|verify_token" src/` clean.
 5. Gates → commit `feat(phase-3)` → push → update files.
 
 Watch out: worker files must NOT be imported from src/app/** (lint
@@ -271,19 +285,20 @@ TASKS P3-01…P3-14 in order. Key pointers:
    webhook-signature, webhook-body, registration-from-inbound,
    mirror-inbound-media (Meta CDN path), media [mediaId] proxy (old
    rows), meta-error-explain, meta-version, loadAccountMetaCredentials
-   + the AI typing indicator (no adapter equivalent by design), the
-   messages.test.ts meta-adapter suite, META_APP_SECRET from
-   .env.example. THEN migration 072: drop whatsapp_config (re-issue
-   redeem_invitation WITHOUT its line — see 071's note) + drop
-   message_templates Meta columns (meta_template_id, quality_score,
-   rejection_reason, submission_error, last_submitted_at,
-   header_handle).
+   - the AI typing indicator (no adapter equivalent by design), the
+     messages.test.ts meta-adapter suite, META_APP_SECRET from
+     .env.example. THEN migration 072: drop whatsapp_config (re-issue
+     redeem_invitation WITHOUT its line — see 071's note) + drop
+     message_templates Meta columns (meta_template_id, quality_score,
+     rejection_reason, submission_error, last_submitted_at,
+     header_handle).
 7. **P3-13 grep gate**: `grep -rn "graph.facebook.com\|META_\|waba\|verify_token\|webhook" src/`
    must come back clean (allow-list the Baileys disclosure strings).
 8. Gates green → commit `feat(phase-3)` + push → update PROJECT_STATE,
    TASKS, TEST_RESULTS, this file.
 
 Watch out:
+
 - The MCP server + public API v1 send through the adapter already
   (broadcast-core + engine paths rewired in P2-08) — verify their
   tests with a fake worker adapter (MESSAGING_PROVIDER=worker against

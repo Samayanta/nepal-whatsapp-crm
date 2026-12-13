@@ -327,6 +327,12 @@ export function WhatsAppConfig() {
           <CardDescription className="text-muted-foreground">
             {t('pairingDesc')}
           </CardDescription>
+          <p
+            className="text-muted-foreground mt-1 text-xs leading-snug"
+            role="note"
+          >
+            {t('disclosure')}
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
           {showQr && qrDataUrl ? (

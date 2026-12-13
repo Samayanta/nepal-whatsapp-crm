@@ -10,9 +10,11 @@ import {
   parseOverviewRange,
   ratio,
   setupSteps,
+  isBusinessNameSet,
   splitDuration,
   waitTone,
   type SeriesPoint,
+  type OverviewSetup,
 } from './overview';
 
 const point = (t: string, incoming: number): SeriesPoint => ({
@@ -182,6 +184,7 @@ describe('setup', () => {
 
   it('reports each step and where to finish it', () => {
     expect(setupSteps(base).map((s) => [s.id, s.done])).toEqual([
+      ['businessName', false],
       ['whatsapp', true],
       ['contacts', false],
       ['template', false],
@@ -213,5 +216,40 @@ describe('loadOverview', () => {
     await expect(loadOverview({ rpc } as never, 7, 'UTC')).rejects.toEqual({
       message: 'boom',
     });
+  });
+});
+
+const baseSetup = {
+  whatsappConnected: true,
+  hasContacts: true,
+  hasApprovedTemplate: true,
+  memberCount: 2,
+  hasConversations: false,
+} satisfies Omit<OverviewSetup, 'businessNameSet'>;
+
+describe('setupSteps / isBusinessNameSet', () => {
+  it('lists the business-name step first and reflects its flag', () => {
+    const steps = setupSteps({ ...baseSetup, businessNameSet: false });
+    expect(steps[0]).toEqual({
+      id: 'businessName',
+      done: false,
+      href: '/settings',
+    });
+    const done = setupSteps({ ...baseSetup, businessNameSet: true });
+    expect(done[0].done).toBe(true);
+  });
+
+  it('treats a missing flag as not done (RPC data before the page merges)', () => {
+    const steps = setupSteps(baseSetup);
+    expect(steps[0].id).toBe('businessName');
+    expect(steps[0].done).toBe(false);
+  });
+
+  it('isBusinessNameSet: signup defaults are not business names', () => {
+    expect(isBusinessNameSet('Everest Trails Pvt. Ltd.')).toBe(true);
+    expect(isBusinessNameSet('owner@example.com')).toBe(false);
+    expect(isBusinessNameSet('My account')).toBe(false);
+    expect(isBusinessNameSet('  ')).toBe(false);
+    expect(isBusinessNameSet(null)).toBe(false);
   });
 });

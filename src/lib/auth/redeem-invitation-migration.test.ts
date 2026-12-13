@@ -17,6 +17,10 @@ const tablesWithoutDomainData = new Set([
   'account_invitations',
   'member_presence',
   'pending_message_statuses',
+  // Append-only service-role trail; ON DELETE CASCADE removes rows
+  // with the account, and it holds no user-facing domain data whose
+  // silent loss should block an account deletion.
+  'audit_logs',
 ]);
 
 function accountScopedTables(): Set<string> {

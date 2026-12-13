@@ -24,6 +24,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
+import { writeAudit } from '@/lib/audit/log';
 
 const t = getT('Api');
 
@@ -98,6 +99,16 @@ export async function PATCH(request: Request) {
         { status: 500 }
       );
     }
+
+    // Service-role insert (RLS gives authenticated users no INSERT on
+    // audit_logs — the trail cannot be forged from a session).
+    void writeAudit({
+      accountId: ctx.accountId,
+      actorUserId: ctx.userId,
+      action: 'account.renamed',
+      targetType: 'account',
+      targetId: ctx.accountId,
+    });
 
     return NextResponse.json({ account: data });
   } catch (err) {

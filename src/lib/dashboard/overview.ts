@@ -130,12 +130,24 @@ export interface OverviewCampaigns {
   templatesRejected: number;
 }
 
+/** True when the account name is a real business name rather than
+ *  the signup default (email or "My account"). Computed on the client
+ *  from GET /api/account — the dashboard_overview RPC does not know
+ *  the caller's account name. */
+export function isBusinessNameSet(name: string | null | undefined): boolean {
+  const n = (name ?? '').trim();
+  return n.length > 0 && !n.includes('@') && n.toLowerCase() !== 'my account';
+}
+
 export interface OverviewSetup {
   whatsappConnected: boolean;
   hasContacts: boolean;
   hasApprovedTemplate: boolean;
   memberCount: number;
   hasConversations: boolean;
+  /** Merged in by the dashboard page (see isBusinessNameSet); the
+   *  dashboard_overview RPC does not provide it. */
+  businessNameSet?: boolean;
 }
 
 export interface DashboardOverview {
@@ -291,13 +303,20 @@ export function bucketDate(t: string): Date {
 }
 
 export interface SetupStep {
-  id: 'whatsapp' | 'contacts' | 'template' | 'teammate';
+  id: 'businessName' | 'whatsapp' | 'contacts' | 'template' | 'teammate';
   done: boolean;
   href: string;
 }
 
 export function setupSteps(setup: OverviewSetup): SetupStep[] {
   return [
+    {
+      id: 'businessName',
+      done: setup.businessNameSet === true,
+      // Fallback for non-admin viewers; Owners/Admins get the inline
+      // rename form in SetupChecklist instead of following the link.
+      href: '/settings',
+    },
     {
       id: 'whatsapp',
       done: setup.whatsappConnected,

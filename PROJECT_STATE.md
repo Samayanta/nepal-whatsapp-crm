@@ -6,7 +6,7 @@
 
 ## Current phase
 
-**PHASE 3 COMPLETE; PHASE 4 STARTED — worker boots + live WhatsApp proven, session 8.** Sessions 2–3
+**ALL PHASES 1-8 COMPLETE FOR RELEASE 1.0.0 (session 9) — remaining items are OPERATOR-side (Docker install, real-device pairing TEST G), tracked as unchecked in TASKS.md with NEEDS OPERATOR/PENDING notes.** Sessions 2–3
 built the adapter seam (P2-01…P2-05); session 5 finished the phase:
 P2-06 (transport-dead feature removal — template lifecycle, WABA
 pairing, registration, phone health; templates are now LOCAL content

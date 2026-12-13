@@ -21,14 +21,14 @@
 
 ## 2. What stays, what changes (summary)
 
-| Area | Decision |
-|---|---|
-| Next.js app, routes, UI, auth, roles, RLS | **Unchanged** |
-| Supabase Postgres + Realtime + Storage + Auth | **Unchanged** (inbox live updates already come from `postgres_changes` on `messages`/`conversations`, so a worker writing rows keeps the UI live with **zero frontend changes**) |
-| `sendMessageToConversation` (send core) | **Kept** — its Meta call block becomes an adapter call |
-| Webhook inbound pipeline (contact/conversation/message persistence) | **Kept** — extracted from the route file into `src/lib/messaging/inbound/` and fed by the worker |
-| `whatsapp_config` (Meta tokens) | **Retired** — replaced by `whatsapp_connection_state` |
-| Meta transport (meta-api, webhook route, WABA, templates lifecycle) | **Deleted** once Baileys is proven (D-017 sequencing) |
+| Area                                                                | Decision                                                                                                                                                                         |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Next.js app, routes, UI, auth, roles, RLS                           | **Unchanged**                                                                                                                                                                    |
+| Supabase Postgres + Realtime + Storage + Auth                       | **Unchanged** (inbox live updates already come from `postgres_changes` on `messages`/`conversations`, so a worker writing rows keeps the UI live with **zero frontend changes**) |
+| `sendMessageToConversation` (send core)                             | **Kept** — its Meta call block becomes an adapter call                                                                                                                           |
+| Webhook inbound pipeline (contact/conversation/message persistence) | **Kept** — extracted from the route file into `src/lib/messaging/inbound/` and fed by the worker                                                                                 |
+| `whatsapp_config` (Meta tokens)                                     | **Retired** — replaced by `whatsapp_connection_state`                                                                                                                            |
+| Meta transport (meta-api, webhook route, WABA, templates lifecycle) | **Deleted** once Baileys is proven (D-017 sequencing)                                                                                                                            |
 
 ## 3. Target topology
 
@@ -104,41 +104,52 @@ imports it — enforced by lint rule in Phase 3).
 ```ts
 // src/lib/messaging/types.ts
 export type ConnectionState =
-  | 'disconnected'   // never paired or after reset
+  | 'disconnected' // never paired or after reset
   | 'connecting'
-  | 'qr_pending'      // QR issued, waiting for scan
+  | 'qr_pending' // QR issued, waiting for scan
   | 'connected'
-  | 'logged_out'      // phone logged out; needs re-pair
+  | 'logged_out' // phone logged out; needs re-pair
   | 'error';
 
 export interface ConnectionInfo {
   state: ConnectionState;
   provider: 'baileys';
-  me?: string;              // connected number, e.g. '9779812345678'
-  displayName?: string;     // profile name of the connected number
+  me?: string; // connected number, e.g. '9779812345678'
+  displayName?: string; // profile name of the connected number
   lastConnectedAt?: string;
   lastError?: { code: string; message: string };
   reconnects: number;
-  qrIssuedAt?: string;      // when qr_pending
+  qrIssuedAt?: string; // when qr_pending
 }
 
-export type SendKind = 'text' | 'image' | 'video' | 'document' | 'audio'
-  | 'interactive_buttons' | 'interactive_list';
+export type SendKind =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'document'
+  | 'audio'
+  | 'interactive_buttons'
+  | 'interactive_list';
 
 export interface SendRequest {
   accountId: string;
   /** JID ('xxx@s.whatsapp.net') or digits-only phone. */
   to: string;
   kind: SendKind;
-  text?: string;                          // text body / caption
+  text?: string; // text body / caption
   media?: { bucket: string; path: string }; // Storage object (worker fetches)
   filename?: string;
-  interactive?: InteractiveMessagePayload;  // existing upstream type
-  contextMessageId?: string;             // quote/reply
+  interactive?: InteractiveMessagePayload; // existing upstream type
+  contextMessageId?: string; // quote/reply
 }
-export interface SendResult { providerMessageId: string }
+export interface SendResult {
+  providerMessageId: string;
+}
 export interface ReactionRequest {
-  accountId: string; to: string; targetMessageId: string; emoji: string;
+  accountId: string;
+  to: string;
+  targetMessageId: string;
+  emoji: string;
 }
 
 // src/lib/messaging/adapter.ts
@@ -151,12 +162,15 @@ export interface MessagingAdapter {
   send(req: SendRequest): Promise<SendResult>;
   sendReaction(req: ReactionRequest): Promise<SendResult>;
 }
-export class MessagingError extends Error { code: string } // 'worker_unavailable'
-                                                  // 'not_connected' | 'not_paired'
-                                                  // 'recipient_not_found' | ...
+export class MessagingError extends Error {
+  code: string;
+} // 'worker_unavailable'
+// 'not_connected' | 'not_paired'
+// 'recipient_not_found' | ...
 ```
 
 Notes:
+
 - **No `sendTemplate`** — templates are resolved to concrete text/media by the
   send core before the adapter (templates become local content, §10).
 - Phone-variant retry stays in the send core (provider-agnostic, existing
@@ -170,17 +184,40 @@ Notes:
 
 ```ts
 export type MessagingInboundEvent =
-  | { kind: 'message'; accountId: string; identity: InboundIdentity;
-      messageId: string; timestamp: string;
-      content: InboundContent;   // text | media | location | contacts |
-                                // button_reply | list_reply | reaction-ref
-      contextMessageId?: string; isGroup?: boolean; groupJid?: string }
-  | { kind: 'status'; accountId: string; messageId: string;
+  | {
+      kind: 'message';
+      accountId: string;
+      identity: InboundIdentity;
+      messageId: string;
+      timestamp: string;
+      content: InboundContent; // text | media | location | contacts |
+      // button_reply | list_reply | reaction-ref
+      contextMessageId?: string;
+      isGroup?: boolean;
+      groupJid?: string;
+    }
+  | {
+      kind: 'status';
+      accountId: string;
+      messageId: string;
       status: 'sent' | 'delivered' | 'read' | 'failed';
-      timestamp: string; failure?: { code: string; message: string } }
-  | { kind: 'reaction'; accountId: string; identity: InboundIdentity;
-      targetMessageId: string; emoji: string | null; timestamp: string }
-  | { kind: 'history'; accountId: string; messages: MessagingInboundEvent[]; capped: boolean };
+      timestamp: string;
+      failure?: { code: string; message: string };
+    }
+  | {
+      kind: 'reaction';
+      accountId: string;
+      identity: InboundIdentity;
+      targetMessageId: string;
+      emoji: string | null;
+      timestamp: string;
+    }
+  | {
+      kind: 'history';
+      accountId: string;
+      messages: MessagingInboundEvent[];
+      capped: boolean;
+    };
 ```
 
 The **webhook route today already performs this normalization internally**
@@ -241,18 +278,18 @@ side-effects to today's webhook for free.
 
 **`whatsapp_connection_state`** (`migration 070`), one row per account:
 
-| column | type | notes |
-|---|---|---|
-| account_id | uuid PK, FK accounts | single number per install (D-001) |
-| provider | text | 'baileys' |
-| state | text | ConnectionState enum |
-| me | text | connected number digits |
-| display_name | text | |
-| last_error_code / last_error_message | text | |
-| reconnects | int | |
-| qr_issued_at | timestamptz | |
-| last_connected_at / last_disconnected_at | timestamptz | |
-| updated_at | timestamptz | worker heartbeat ≤ 30s |
+| column                                   | type                 | notes                             |
+| ---------------------------------------- | -------------------- | --------------------------------- |
+| account_id                               | uuid PK, FK accounts | single number per install (D-001) |
+| provider                                 | text                 | 'baileys'                         |
+| state                                    | text                 | ConnectionState enum              |
+| me                                       | text                 | connected number digits           |
+| display_name                             | text                 |                                   |
+| last_error_code / last_error_message     | text                 |                                   |
+| reconnects                               | int                  |                                   |
+| qr_issued_at                             | timestamptz          |                                   |
+| last_connected_at / last_disconnected_at | timestamptz          |                                   |
+| updated_at                               | timestamptz          | worker heartbeat ≤ 30s            |
 
 The worker is the only writer (service role). App reads it for: settings
 status card, dashboard health chip, `whatsapp/health` route (rewritten),
@@ -304,27 +341,27 @@ extends the `redeem_invitation` account-guard to the new tables — enforced by
 
 ## 12. Status & receipt mapping
 
-| Baileys event | Internal effect |
-|---|---|
-| `sendMessage` resolves | message row `status='sent'`, `message_id=<protocol id>` |
-| `message.update` receipt `delivered/read` | `applyStatusUpdate` → messages.status, broadcast mirror |
-| `message.update` reaction | `applyInboundReaction` (emoji null = remove) |
-| send error (not-on-WhatsApp etc.) | typed `recipient_not_found` / `send_failed` + failure reason persisted (mirrors #535 behavior) |
-| group participant receipt | v1: skip (documented limitation) |
+| Baileys event                             | Internal effect                                                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `sendMessage` resolves                    | message row `status='sent'`, `message_id=<protocol id>`                                        |
+| `message.update` receipt `delivered/read` | `applyStatusUpdate` → messages.status, broadcast mirror                                        |
+| `message.update` reaction                 | `applyInboundReaction` (emoji null = remove)                                                   |
+| send error (not-on-WhatsApp etc.)         | typed `recipient_not_found` / `send_failed` + failure reason persisted (mirrors #535 behavior) |
+| group participant receipt                 | v1: skip (documented limitation)                                                               |
 
 ## 13. Meta-only feature fate (D-009 detailed)
 
-| Feature | Fate | Reason |
-|---|---|---|
-| Template approval lifecycle (submit/sync/status webhooks, meta_template_id) | REMOVE | approvals are a Cloud API concept; templates become local content |
-| Template picker & broadcasts-by-template | REWORK | pick from local templates; variable substitution stays |
-| WABA pairing, phone registration, phone health/quality/limit | REMOVE | no Meta objects exist |
-| Webhook verify (GET) + X-Hub signature | REMOVE | replaced by worker events; no inbound HTTP at all |
-| 24h window gating | REMOVE (as enforcement) | Cloud API billing rule; Baileys has no such gate (kept as UI hint only) |
-| Meta media CDN + resumable upload | REMOVE | storage buckets + worker bytes (§10) |
-| `whatsapp_config` table | RETIRE (071) | replaced by connection state + session keys |
-| Outbound customer webhooks (`webhook_endpoints`) | KEEP | provider-agnostic, valuable |
-| `message-status-sync` pending statuses | KEEP | works with protocol ids |
+| Feature                                                                     | Fate                    | Reason                                                                  |
+| --------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------- |
+| Template approval lifecycle (submit/sync/status webhooks, meta_template_id) | REMOVE                  | approvals are a Cloud API concept; templates become local content       |
+| Template picker & broadcasts-by-template                                    | REWORK                  | pick from local templates; variable substitution stays                  |
+| WABA pairing, phone registration, phone health/quality/limit                | REMOVE                  | no Meta objects exist                                                   |
+| Webhook verify (GET) + X-Hub signature                                      | REMOVE                  | replaced by worker events; no inbound HTTP at all                       |
+| 24h window gating                                                           | REMOVE (as enforcement) | Cloud API billing rule; Baileys has no such gate (kept as UI hint only) |
+| Meta media CDN + resumable upload                                           | REMOVE                  | storage buckets + worker bytes (§10)                                    |
+| `whatsapp_config` table                                                     | RETIRE (071)            | replaced by connection state + session keys                             |
+| Outbound customer webhooks (`webhook_endpoints`)                            | KEEP                    | provider-agnostic, valuable                                             |
+| `message-status-sync` pending statuses                                      | KEEP                    | works with protocol ids                                                 |
 
 ## 14. Sequencing decision (D-017 — supersedes literal phase order)
 
@@ -353,6 +390,7 @@ a working CRM at every commit.
 ## 15. File-level work lists
 
 ### Phase 2 (decoupling)
+
 - add `src/lib/messaging/{types,adapter,worker-client}.ts` + `noop` impl + tests
 - extract `inbound/{identity,contact,message,status,reaction}.ts` from
   webhook route (verbatim moves + their tests); webhook route shrinks to
@@ -371,6 +409,7 @@ a working CRM at every commit.
 - i18n purge of removed strings; docs updates
 
 ### Phase 3 (engine + Meta deletion)
+
 - `worker/**` (§4) + `npm run worker` script + tsconfig/lint/vitest scoping
 - pin `@whiskeysockets/baileys` (release-notes check), `qrcode` for QR
   rendering (server-side data-URL, no client lib)
@@ -381,6 +420,7 @@ a working CRM at every commit.
 - grep gate for Meta references; `.env.example` final form (Phase 6 polish)
 
 ### Phase 4 (integration & polish)
+
 - inbox regression (send/receive/media/quotes/reactions/statuses)
 - broadcasts end-to-end on Baileys; MCP + public API v1 compatibility pass
 - onboarding checklist flow (§user requirement 7)
@@ -405,14 +445,14 @@ a working CRM at every commit.
 
 ## 17. Risks & mitigations
 
-| Risk | Mitigation |
-|---|---|
-| Baileys ban/unofficial-protocol instability | disclosure (D-003), pinned version, reconnection UX, session reset, documented recovery runbook |
-| Worker down → sends fail | typed `worker_unavailable`, visible status chip, CRM read-only features unaffected (D-005 note); broadcast resume machinery already exists |
-| Number not on WhatsApp | variant retry + typed error surfaced in composer |
-| Group messaging quirks | v1 treats groups as threads; limitations documented |
-| Session theft | AES-256-GCM at rest; WORKER_API_SECRET; worker never published; no QR in logs |
-| Supabase realtime scale | unchanged from upstream (proven inbox design) |
+| Risk                                        | Mitigation                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Baileys ban/unofficial-protocol instability | disclosure (D-003), pinned version, reconnection UX, session reset, documented recovery runbook                                            |
+| Worker down → sends fail                    | typed `worker_unavailable`, visible status chip, CRM read-only features unaffected (D-005 note); broadcast resume machinery already exists |
+| Number not on WhatsApp                      | variant retry + typed error surfaced in composer                                                                                           |
+| Group messaging quirks                      | v1 treats groups as threads; limitations documented                                                                                        |
+| Session theft                               | AES-256-GCM at rest; WORKER_API_SECRET; worker never published; no QR in logs                                                              |
+| Supabase realtime scale                     | unchanged from upstream (proven inbox design)                                                                                              |
 
 ## 18. Open items (resolved at named phases)
 

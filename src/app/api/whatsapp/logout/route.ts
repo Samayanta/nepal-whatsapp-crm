@@ -4,6 +4,7 @@ import {
   engineErrorResponse,
   requireEngineAdmin,
 } from '@/lib/whatsapp/engine-actions';
+import { writeAudit } from '@/lib/audit/log';
 
 /**
  * POST /api/whatsapp/logout
@@ -14,11 +15,16 @@ import {
 export async function POST() {
   const auth = await requireEngineAdmin();
   if (!auth.ok) return auth.response;
-  const { accountId } = auth;
+  const { accountId, userId } = auth;
 
   try {
     const adapter = getMessagingAdapter();
     await adapter.logout(accountId);
+    void writeAudit({
+      accountId,
+      actorUserId: userId,
+      action: 'whatsapp.logged_out',
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
     return engineErrorResponse(error);
