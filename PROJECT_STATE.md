@@ -6,49 +6,45 @@
 
 ## Current phase
 
-**ALL PHASES 1-8 COMPLETE FOR RELEASE 1.0.0 (session 9) — remaining items are OPERATOR-side (Docker install, real-device pairing TEST G), tracked as unchecked in TASKS.md with NEEDS OPERATOR/PENDING notes.** Sessions 2–3
-built the adapter seam (P2-01…P2-05); session 5 finished the phase:
-P2-06 (transport-dead feature removal — template lifecycle, WABA
-pairing, registration, phone health; templates are now LOCAL content
-created APPROVED via POST /api/whatsapp/templates), P2-07 (config +
-health read whatsapp_connection_state, mirror_inbound_media is the
-only setting saved), P2-08 (ALL engine send paths — automations,
-flows, broadcasts, public-API broadcast core — flow through
-getMessagingAdapter), P2-09/P2-10 (env + i18n + docs purge).
-All Phase 2 gates green; pushed as `14cf9d6`. Phase 3 session 5 landed
-the worker core: pinned baileys@7.2.1 + qrcode, worker/ (second
-entrypoint via node --experimental-strip-types + alias loader), DB-backed
-encrypted AuthState, engine lifecycle (QR/backoff/terminal states),
-connection-state writer, event→pipeline mapper (groups, media,
-reactions, receipts), send adapter with dedup, internal HTTP API,
-scheduler, graceful shutdown. Gates green (tsc clean, 174 files 1929/1929, lint 0 errors, build
-exit 0). Session 6 added: quote/reply in the send adapter, engine
-integration + server contract + app route tests (45 worker-side tests
-total), the live QR pairing UI (scan screen + polling + logout/reset,
-pair route mints the PNG data URL), the eslint src→worker import
-guard and WORKER_* env documentation. Session 7 (this one) executed the full Phase 3 exit: MESSAGING_
-PROVIDER default flipped to 'worker', the entire Meta transport
-deleted (meta-api, MetaAdapter, webhook route, WABA/registration
-helpers, typing indicator, CDN media proxy), migration 072 dropped
-whatsapp_config + template Meta columns with the mirror setting
-moved to whatsapp_connection_state, and every send path fail-fasts
-on the worker-owned state row. Gates: tsc clean, 158 files
-1695/1695, lint 0 errors, build green, grep gate clean.
-**Next: PHASE 4** per TASKS.md P4-xx (CRM integration polish).
+**PHASE 5 — CRM integration above the frozen worker contract** (P5-01…P5-09).
 
-Milestone: every WhatsApp send in the product (composer, automations,
-flows, broadcasts, public API, MCP) now goes through the
-MessagingAdapter seam; the Meta transport is chosen by
-MESSAGING_PROVIDER (default 'meta') and is the only remaining Meta
-consumer besides the webhook inbound route, the media CDN proxy and
-the AI typing indicator. Phase 3 replaces those with the Baileys
-worker and deletes them at exit.
+**PHASE 4 IS COMPLETE AND VERIFIED (2026-12-17, session 13):** every
+P4 task (01…14) executed with green gates at each step — final state
+171 test files / 1872 tests, tsc 0, lint 0 errors (72 warnings), build
+exit 0, grep gate 0 Meta source hits, scratch-DB fresh-install replay
+verified, live smokes: real WhatsApp QR pairing flow end-to-end, the
+app's send path riding the worker's HTTP /send (typed not_connected
+when unpaired), and the mirror-toggle round-trip on its new home.
+
+**Truth status (reconciled 2026-12-17, D-030):** Phase 0–4 genuinely
+complete and verified. Partial Phase 6 work (P6-02 outbound budget,
+P6-03 audit logs, partial P6-04 body validation) is in the tree, green,
+and live in the DB (001–005 migrations applied, admin seeded).
+**Phases 5, the rest of 6, then 7, 8, 9 are NOT done.**
+
+The worker contract is FROZEN: src/lib/messaging/{types,adapter,
+worker-client}.ts + the internal HTTP wire format documented in
+worker-client.ts header. Phase 4 built the worker to that contract;
+Phases 5+ build CRM features on top without modifying it.
+
+Milestone: the restored tree is verified green again (npm ci / typecheck /
+lint 0 errors 47 warnings / vitest 170 files 1871/1871 / build) — identical
+to the recorded Phase 2 exit state.
+
+Milestone: every outbound path (manual send core, automations,
+flows, AI auto-reply, broadcasts + resume) and the inbound webhook
+pipeline now run behind the MessagingAdapter seam; the UI reports
+honest connection state from whatsapp_connection_state (empty until
+Phase 3 pairs a worker). No Meta credentials can be created anymore
+— the interim MetaAdapter serves existing rows until Phase 3 exit
+deletes it (D-017).
 
 ## Repository facts
 
 - Upstream: https://github.com/ArnasDon/wacrm · MIT · Copyright (c) 2026 Arnas Donauskas
 - Upstream HEAD imported: `a0b36ad` (main), version 0.8.0 (changelog 0.8.1 dated 2026-07-10)
 - Our repo: `Samayanta/nepal-whatsapp-crm` (private) — local path `/home/z/my-project/nepal-whatsapp-crm`
+- Local stack runtime (sandbox): portable Postgres 17 + pgvector at `infra/postgres` (start with `bash scripts/start-postgres.sh` — idempotent; empty data-dir subdirs must be re-created after a sandbox recycle, see HANDOFF), app `.env` with `DATABASE_URL=postgres://crm@127.0.0.1:5432/crm`
 - Remotes: `origin` = our private repo (push), `upstream` = ArnasDon/wacrm (fetch only, NEVER push)
 
 ## Completed (Phase 1 — session 2)
@@ -82,23 +78,46 @@ worker and deletes them at exit.
 
 ## Current status
 
-- Application: Phase 2 complete — messaging seam live end-to-end,
-  transport-dead Meta features removed, templates are local content.
-- Working tree: clean after the Phase 2 close-out commit
-- Branch: `main`
-- All Phase 2 exit criteria met (lint 0 errors, typecheck clean,
-  1892/1892 tests, production build green)
+- Phase 4 exit gate (2026-12-17): lint 0 errors / 72 warnings, tsc 0,
+  vitest 171 files 1872/1872, build exit 0, grep gate 0 Meta hits,
+  live smokes green (QR pairing, worker send, mirror toggle, P5-01
+  real-DB inbound loop 12/12)
+- P5-01 COMPLETE (2026-12-17, session 14): live-DB verification 12/12
+  (scripts/p5-01-smoke.mts) + the webhook invariants re-covered on the
+  worker path (39 tests, src/lib/messaging/inbound/pipeline.test.ts)
+- Gates at P5-01 exit: tsc 0, lint 0 errors/98 warnings, 172 files
+  1911/1911, build exit 0
+- 20 transport-dead files deleted, ~700 i18n keys purged per locale,
+  template lifecycle is local-only, health/config read connection state
+- All Phase 2 exit criteria met
 
 ## Blockers
 
-- **GitHub token exposure** — the token was pasted in chat; owner must rotate it after this session. Next session needs a fresh token to push.
-- **Docker absent in sandbox** — deployment tests (TEST F) must run on a real VPS or a Docker-enabled environment in Phase 6.
+- **GitHub push pending** — the original token was exposed in chat; the
+  owner confirmed it still works for this work and will rotate AFTER
+  completion ("You can use the old github token. havent refreshed.").
+  Push via the GitHub MCP tools (or export the token in the same bash
+  call) once the local work is at a phase boundary; never store it.
+- **Git history lost to sandbox recycles** — repo .git was wiped twice;
+  history re-inited locally (the OUTER /home/z/my-project repo is the
+  VCS of record — the nested nepal-whatsapp-crm/.git no longer exists;
+  commit from the repo root).
+- **Docker absent in sandbox** — deployment tests (TEST F) must run on a real VPS or a Docker-enabled environment in Phase 7.
+- **Local PG available in sandbox** — portable Postgres 17 at infra/postgres;
+  migrations 001–005 applied live, admin seeded.
 - **Real WhatsApp account** — TEST G (real-device acceptance) is PENDING until one is available (policy D-012; do not fabricate).
-- None of these block Phase 2.
+- None of these block Phase 5.
 
 ## Next action
 
-Start **PHASE 3** per TASKS.md P3-01…P3-14 and HANDOFF.md "Session 6
-instructions". First task: P3-01 — pin `@whiskeysockets/baileys`
-(candidate 7.2.1, verified on npm) + add `qrcode`; then the worker
-skeleton (P3-02) as a second entrypoint of this same package.
+**P5-02** — outbound surfacing: the composer, flows, automations and AI
+auto-reply all already send through MessagingAdapter; verify each
+against the real worker (drive /api/whatsapp/send with the worker
+booted; typed not_connected was proven at P4-11 — now exercise the
+happy paths the unit suites mock). Then P5-03 (QR settings UI already
+shipped at P4-10 — re-verify + polish), P5-04 (composer media
+attach), P5-05 (broadcasts), P5-06 (public API + MCP compatibility),
+P5-07 (onboarding), P5-08 (full CRM regression matrix), P5-09
+(commit). Exit state at hand-off: 172 files / 1911 tests green, tsc
+0, lint 0 errors, build exit 0. Cron-driven continuation sessions
+follow TASKS.md in order; see HANDOFF.md "Session 14 record".
